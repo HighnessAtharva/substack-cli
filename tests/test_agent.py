@@ -11,7 +11,7 @@ def test_the_skill_file_ships_with_the_package():
     assert text.startswith("---")
     assert "name: substack-cli" in text
     # The rules that stop an agent destroying a live post have to be in there.
-    for rule in ("audit", "--yes", "push does not change a live post", "Never"):
+    for rule in ("audit", "--yes", "Push Does Not Change a Live Post", "Never"):
         assert rule in text, rule
 
 

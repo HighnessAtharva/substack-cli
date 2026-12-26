@@ -11,6 +11,7 @@ Cloudflare rejects curl and Go clients on write requests. Python's urllib with
 a browser User-Agent passes, which is why this is stdlib and stays stdlib.
 """
 import base64
+import http.client
 import json
 import mimetypes
 import time
@@ -18,6 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import gate
 from .errors import die
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
@@ -28,14 +30,14 @@ RETRY_STATUS = {429, 500, 502, 503, 504}
 def _auth_help(hub, publication_url):
     if hub:
         return (
-            "The substack.sid cookie is missing or expired (they last 2 to 4 weeks).\n"
+            "The substack.sid cookie is missing or expired.\n"
             "  1. Open https://substack.com in a logged-in browser\n"
             "  2. F12 > Application > Cookies > https://substack.com\n"
             "  3. Copy the value of substack.sid\n"
             "  4. Save it: substack init --hub-token\n"
             "     (or set SUBSTACK_HUB_SESSION_TOKEN)")
     return (
-        "The connect.sid cookie is missing or expired (they last 2 to 4 weeks).\n"
+        "The connect.sid cookie is missing or expired.\n"
         f"  1. Open {publication_url} in a logged-in browser\n"
         "  2. F12 > Application > Cookies > that domain\n"
         "  3. Copy the value of connect.sid\n"
@@ -52,6 +54,8 @@ class Client:
     # ---------------- core ----------------
 
     def request(self, method, path, payload=None, hub=False, retries=2):
+        if method != "GET":
+            gate.redeem(self, method, path, payload, hub)
         if hub:
             if not self.config.hub_session_token:
                 die("This command needs the substack.com session cookie.\n\n"
@@ -70,6 +74,12 @@ class Client:
         if self.verbose:
             print(f"  -> {method} {url}")
 
+        # A POST can work on Substack even when its answer gets lost, and a second one could
+        # email every subscriber again. So only a POST that changes no post is repeated.
+        repeat = method != "POST" or path == "/image"
+        lost = "" if repeat else (
+            "\nSubstack may have carried it out, so this tool did not try again. Look at the "
+            "post in Substack's editor before you rerun the command.")
         attempt = 0
         while True:
             try:
@@ -81,17 +91,17 @@ class Client:
                 if exc.code in (401, 403):
                     die(f"{method} {url} returned {exc.code} (auth failed)\n\n"
                         + _auth_help(hub, self.config.publication_url))
-                if exc.code in RETRY_STATUS and attempt < retries:
+                if exc.code in RETRY_STATUS and (repeat or exc.code == 429) and attempt < retries:
                     attempt += 1
                     time.sleep(1.5 * attempt)
                     continue
-                die(f"{method} {url} returned {exc.code}\n{body}")
-            except urllib.error.URLError as exc:
-                if attempt < retries:
+                die(f"{method} {url} returned {exc.code}\n{body}" + (lost if exc.code >= 500 else ""))
+            except (OSError, http.client.HTTPException) as exc:
+                if repeat and attempt < retries:
                     attempt += 1
                     time.sleep(1.5 * attempt)
                     continue
-                die(f"{method} {url} failed to connect: {exc.reason}")
+                die(f"{method} {url} failed to connect: {getattr(exc, 'reason', exc)}" + lost)
 
     def get(self, path, hub=False):
         return self.request("GET", path, hub=hub)
@@ -176,7 +186,7 @@ class Client:
         mime = mimetypes.guess_type(str(path))[0] or "image/png"
         payload = {"image": f"data:{mime};base64,"
                             + base64.b64encode(path.read_bytes()).decode("ascii")}
-        response = self.post("/image", payload)
+        response = gate.send(self, [gate.Step("POST", "/image", payload)])
         url = response.get("url")
         if not url:
             die(f"Substack accepted the upload of {path.name} but returned no url.")

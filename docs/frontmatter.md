@@ -1,10 +1,7 @@
 # Frontmatter
 
-Every post is a markdown file with a YAML block on top. The parser reads scalar
-`key: value` pairs and ignores everything nested, which is all a post needs. Fields the
-tool does not know about are left alone, so your own metadata is safe.
-
-## Minimal
+Every post file needs a `title` and a `slug` at the top. The slug is the end of the web address,
+and the tool refuses a file without one.
 
 ```markdown
 ---
@@ -12,12 +9,10 @@ title: How I Publish From The Terminal
 slug: how-i-publish-from-the-terminal
 ---
 
-Your article body.
+The post starts here.
 ```
 
-That is the whole requirement: a title and a slug.
-
-## Full
+Add any of these six optional fields: `subtitle`, `cover`, `audience`, the two search fields and `id`.
 
 ```markdown
 ---
@@ -27,77 +22,90 @@ slug: how-i-publish-from-the-terminal
 cover: images/cover.png
 audience: everyone
 search_engine_title: Publish to Substack from the command line
-search_engine_description: A CLI that turns markdown into a live Substack post.
+search_engine_description: A command that turns Markdown into a Substack post.
 id: 209491778
 ---
 ```
 
-## Every field
+## Eight Fields Reach Substack
 
-| Field | Aliases | What it does |
+Files from another blog often work as they are, because the tool also reads the common names that
+other systems use.
+
+| Field | Other names it reads | What it does |
 |---|---|---|
-| `title` | `seo_title` | The post headline. Falls back to the filename. |
-| `subtitle` | `description`, `seo_description` | The dek under the headline. |
-| `slug` | `url_slug` | **Required.** The public URL. |
-| `cover` | `cover_image`, `image` | Hero image, relative to the markdown file. |
-| `id` | | The live post id. Written for you on first push. |
-| `audience` | | `everyone`, `only_paid`, or `only_founding`. Set at creation. |
-| `search_engine_title` | | Overrides the `<title>` tag Google shows. |
-| `search_engine_description` | | Overrides the meta description. |
+| `title` | `seo_title` | The headline. A new draft without one takes the file name. An existing post stops the command, so it never gets renamed by accident. |
+| `subtitle` | `seo_description`, `description` | The line under the headline. |
+| `slug` | `url_slug` | **Required.** The end of the web address. |
+| `cover` | `cover_image`, `image` | The main picture, as a path or a web address. |
+| `id` | | The number of the post. The first push writes it for you. |
+| `audience` | | `everyone`, `only_paid` or `founding`. A new draft uses it. On an existing post, a different value stops the command. |
+| `search_engine_title` | `seo_title` | The title that Google shows. |
+| `search_engine_description` | `seo_description` | The text under the title in Google. |
 
-## Why the slug is required
+The tool ignores every other field and leaves it in the file. Keep your own tags, dates and
+categories there, because they never reach Substack.
 
-Left alone, Substack derives a slug from your title and truncates it. "You Are Giving
-Your Agent Feedback Wrong" became `you-are-giving-your-agent-feedback`, and the URL its
-author expected returned 404 with no redirect.
+Write each field as `name: value`. A long title may also follow `title: >` on indented lines. The tool
+skips nested values and lists.
 
-Three behaviors combine to cause that, and all three are verified.
+## Quote a Value That Holds a `#`
 
-1. `POST /drafts` silently drops a `slug` field, so a new draft always comes back with
-   `slug: null`.
-2. Substack fills that null with its own truncated guess at publish time.
-3. `PUT /drafts/{id}` does accept a slug, before or after publishing.
+A `#` with a space in front of it starts a comment, as in all YAML. So `id: 209491778 # my post` reads as
+`209491778`. A title needs quotes to keep its number:
 
-So `push`, `update`, and `publish` all read your slug, refuse without one, read the live
-value back, and write it again whenever the two differ. A line reading
-`Substack set the slug to ...` in the output means the guard did its job.
+```markdown
+title: "Weekly Notes #12"
+```
 
-A valid slug is lowercase words joined by single hyphens. Keep it under 60 characters.
+Without the quotes, that title reads as `Weekly Notes`. The tool stops when Substack holds the full title,
+and tells you when it cuts any other value.
 
-## The id round trip
+## Substack Invents a Slug When You Skip It
 
-You never write `id` by hand. The first `push` creates the draft and writes the id into
-your file, which is what makes the second push an update rather than a duplicate.
+Substack builds a slug from your title and cuts it short. One post called "You Are Giving Your
+Agent Feedback Wrong" went live at `you-are-giving-your-agent-feedback`. The address its author
+had shared returned a 404 error, and Substack adds no redirect.
 
-If you delete a draft in the Substack UI, delete the `id` line too. Otherwise the next
-push writes to a dead id.
+So `push` compares your slug with the one on a draft, and writes yours again when they differ. On a live
+post, `push` and `update` stop instead, because a new slug moves the address. The same stop
+protects a post that subscribers already got by email.
 
-## Covers
+Use lowercase words joined by single hyphens, such as `my-post-url`. Keep it under 60 characters.
 
-`cover:` is a path relative to the markdown file, so a post folder stays portable.
+## The First Push Writes the `id`
+
+The `id` ties your file to one post. With it, the next push updates the same draft. Without it,
+every push makes a new draft.
+
+An `id` must be a plain number, with no space in front of the line. The tool stops on anything else, such as
+`id: post 209491778`. It also stops when the closing `---` is missing. A guess could make a second post and
+email your readers twice.
+
+- Keep the line when you copy or move the file.
+- Delete the line when you delete the draft on Substack. Otherwise the next push looks for a draft
+  that is gone.
+- Delete the line when you copy a file to start a new post. Otherwise the push overwrites the draft
+  of the old one.
+
+## One Cover Fills Two Places
+
+Give the path from the folder of the Markdown file, so the folder can move.
 
 ```markdown
 cover: images/hero.png
 ```
 
-The image uploads once and gets used twice: as the post's `cover_image`, which is the
-thumbnail in your feed, archive, and social embeds, and as the image filling the `«COVER»`
-slot in a saved post template. A URL works too, and is passed through without uploading.
+The picture uploads once. It becomes the thumbnail in your archive and in shared links. It also
+fills the `«COVER»` line of a saved template, if you use one. A web address works too, and the
+tool sends it as it is.
 
-A missing cover file is a hard error, on the grounds that silently publishing without one
-is worse than stopping.
+A missing cover file stops the command, so a post never goes out without its picture.
 
-## Titles and SEO fields
+## Google Can Show a Different Title
 
-`title` is what readers see. `search_engine_title` is what Google shows in results. They
-can differ, which is useful when a good headline runs past the 60 characters a search
-result will display.
+Google cuts a long title at about 60 characters. Set `search_engine_title` when your headline runs
+longer, and readers still see the full headline on the post.
 
-An absent SEO field is omitted from the payload rather than sent blank, so a value you
-typed into the Substack UI survives a push from a file that has not caught up.
-
-## Fields the tool ignores
-
-Anything else. Keep your own tags, dates, categories, reading time, or build metadata in
-the same block. The parser reads what it recognises and passes over the rest, and nothing
-you add gets published.
+Leave the search fields out, and the tool sends nothing for them. A value you typed in the Substack
+editor then stays.

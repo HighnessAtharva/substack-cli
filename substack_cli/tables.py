@@ -24,7 +24,7 @@ class TableRenderError(RuntimeError):
 
 
 PILLOW_HINT = ("Pillow is not installed, so markdown tables cannot be rendered. "
-               "Install it with: pip install 'substack-cli[tables]'")
+               "Install it with: pip install Pillow, or pipx inject substack-cli Pillow")
 
 # Rendered at 2x so Substack's downscale to its 1456px content column stays sharp.
 SCALE = 2
@@ -129,19 +129,20 @@ RUN = re.compile(r"(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*)")
 
 def runs_of(text):
     """[(text, style)] where style is '', 'b' (bold) or 'c' (code)."""
+    from .md2pm import plain, typed  # an escaped mark arrives hidden
     out, position = [], 0
     for match in RUN.finditer(text):
         if match.start() > position:
-            out.append((text[position:match.start()], ""))
+            out.append((plain(text[position:match.start()]), ""))
         if match.group(1):
-            out.append((match.group(1)[1:-1], "c"))
+            out.append((typed(match.group(1)[1:-1]), "c"))
         elif match.group(2):
-            out.append((match.group(2)[2:-2], "b"))
+            out.append((plain(match.group(2)[2:-2]), "b"))
         else:
-            out.append((match.group(3)[1:-1], ""))
+            out.append((plain(match.group(3)[1:-1]), ""))
         position = match.end()
     if position < len(text):
-        out.append((text[position:], ""))
+        out.append((plain(text[position:]), ""))
     return out or [("", "")]
 
 
@@ -260,8 +261,11 @@ def render_table(rows, out_path, font_size=17):
         y += row_height
 
     draw.rectangle([0, 0, width - 1, height - 1], outline=LINE, width=BORDER)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    # The table can sit behind a paywall, so nobody else on this computer may read it.
+    os.close(os.open(out_path, os.O_CREAT | os.O_WRONLY, 0o600))
     image.save(out_path, "PNG", optimize=True)
+    os.chmod(out_path, 0o600)
     return image.size
 
 
@@ -271,6 +275,10 @@ def table_png(rows, table_dir=None):
     key = hashlib.sha1("\n".join("|".join(row) for row in rows)
                        .encode("utf-8")).hexdigest()[:12]
     out = folder / f"table-{key}.png"
+    if folder.is_dir() and not table_dir:       # an older version left these open to others
+        os.chmod(folder, 0o700)
+        for made in folder.glob("table-*.png"):
+            os.chmod(made, 0o600)
     if not out.exists():
         render_table(rows, out)
     return out

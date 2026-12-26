@@ -71,43 +71,37 @@ LIVE_BODY = {"type": "doc", "content": [
 
 def test_extract_natives_finds_only_what_markdown_cannot_rebuild():
     natives = posts.extract_natives(LIVE_BODY)
-    kinds = [node["type"] for _, _, node in natives]
-    assert kinds == ["video", "pullquote"]
-    assert natives[0][0] == "intro"          # anchored to the text before it
+    # `pull` writes a pullquote as a quote, so its text already has a place in the file.
+    assert [native.kind for native in natives] == ["video", "subscribeWidget"]
+    left = posts.extract_natives(LIVE_BODY, [{"type": "subscribeWidget"}])
+    assert [native.kind for native in left] == ["video"]     # a template brings it back
+    assert natives[0].anchor == "intro"
 
 
-def test_template_furniture_is_not_treated_as_content():
-    census = posts.native_census(LIVE_BODY)
-    assert "subscribeWidget" not in census
-    assert census == {"video": 1, "pullquote": 1}
+def test_the_census_counts_widgets_too():
+    # Leaving them out let `audit` call a page clean while `update` deleted them.
+    assert posts.native_census(LIVE_BODY) == {"video": 1, "subscribeWidget": 1, "pullquote": 1}
 
 
-def test_splice_puts_natives_back_after_their_anchor():
-    natives = posts.extract_natives(LIVE_BODY)
+def test_blocks_go_back_after_their_anchor():
     regenerated = {"type": "doc", "content": [
-        paragraph("intro"), paragraph("middle"), paragraph("end")]}
-    out, placed, orphaned = posts.splice_natives(regenerated, natives)
-    assert placed == 2 and orphaned == []
-    assert [node["type"] for node in out["content"]] == [
-        "paragraph", "video", "paragraph", "pullquote", "paragraph"]
+        node for node in LIVE_BODY["content"] if node["type"] in ("paragraph", "pullquote")]}
+    out, lost = posts.place_natives(regenerated, posts.extract_natives(LIVE_BODY))
+    assert out == LIVE_BODY and lost == []
 
 
-def test_a_native_whose_anchor_vanished_goes_to_the_end_and_is_reported():
-    natives = posts.extract_natives(LIVE_BODY)
+def test_a_block_whose_anchor_vanished_is_never_placed_by_a_guess():
     regenerated = {"type": "doc", "content": [paragraph("rewritten entirely")]}
-    out, placed, orphaned = posts.splice_natives(regenerated, natives)
-    assert placed == 2
-    assert set(orphaned) == {"video", "pullquote"}
-    assert out["content"][-1]["type"] in {"video", "pullquote"}
+    out, lost = posts.place_natives(regenerated, posts.extract_natives(LIVE_BODY))
+    assert [native.kind for native in lost] == ["video", "subscribeWidget"]
+    assert out == regenerated
 
 
 def test_a_native_that_led_the_article_goes_back_on_top():
     body = {"type": "doc", "content": [{"type": "video"}, paragraph("after")]}
-    natives = posts.extract_natives(body)
-    out, _, orphaned = posts.splice_natives(
-        {"type": "doc", "content": [paragraph("after")]}, natives)
-    assert out["content"][0]["type"] == "video"
-    assert orphaned == []
+    out, lost = posts.place_natives({"type": "doc", "content": [paragraph("after")]},
+                                    posts.extract_natives(body))
+    assert out["content"][0]["type"] == "video" and lost == []
 
 
 def test_image_census_walks_nested_nodes():
@@ -120,15 +114,16 @@ def test_image_census_walks_nested_nodes():
     assert posts.image_census(body) == ["https://cdn/a.png", "https://cdn/b.png"]
 
 
-def test_load_body_parses_the_live_string_not_the_draft_copy():
-    draft = {"body": json.dumps({"type": "doc", "content": [paragraph("live")]}),
-             "draft_body": json.dumps({"type": "doc", "content": [paragraph("staging")]})}
-    assert posts.load_body(draft)["content"][0]["content"][0]["text"] == "live"
+def test_read_doc_parses_a_stored_body():
+    body = {"type": "doc", "content": [paragraph("live")]}
+    assert posts.read_doc(json.dumps(body), "x") == body
+    assert posts.read_doc({"type": "doc"}, "x")["content"] == []
 
 
-def test_load_body_survives_a_null_body():
-    assert posts.load_body({"body": None}) == {}
-    assert posts.load_body({"body": "not json"}) == {}
+@pytest.mark.parametrize("broken", [None, "not json", "[]", {}, {"type": "paragraph"}])
+def test_read_doc_never_takes_an_unreadable_body_for_an_empty_one(broken):
+    with pytest.raises(CLIError):
+        posts.read_doc(broken, "x")
 
 
 # ---------------- template cover slot ----------------

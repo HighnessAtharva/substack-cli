@@ -41,10 +41,12 @@ def test_unrepresentable_nodes_become_visible_comments():
     assert "<!-- substack node not representable in markdown: video -->" in out
 
 
-def test_template_furniture_is_dropped():
+def test_a_subscribe_widget_leaves_a_marker():
+    # It used to vanish without a word, so an update then deleted it from the live page.
     out = to_md({"content": [{"type": "subscribeWidget"},
                              {"type": "paragraph", "content": [text("real")]}]})
-    assert out.strip() == "real"
+    assert out == ("<!-- substack node not representable in markdown: subscribeWidget -->"
+                   "\n\nreal\n")
 
 
 def test_ordered_list_respects_a_start_offset():
@@ -80,3 +82,9 @@ def test_markdown_survives_a_full_round_trip():
                      "[link](https://x.dev)", "- one", "> a quotation",
                      "```python", "![A caption](https://cdn/a.png)"):
         assert fragment in back, fragment
+
+
+def test_a_space_inside_a_mark_moves_outside_it():
+    # The editor often leaves one there, and `**word **next` is not bold in Markdown.
+    assert inline([text("bold ", "strong"), text("next")]) == "**bold** next"
+    assert inline([text("a ", "em"), text("b ", "em"), text("c")]) == "*a b* c"

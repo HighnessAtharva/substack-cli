@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from substack_cli import cli
+from substack_cli import cli, gate
 from substack_cli.errors import CLIError
 
 ARTICLE = """---
@@ -35,9 +35,12 @@ class FakeClient:
 
     def __init__(self, published=True, body=None):
         self.record = {"id": 555, "is_published": published, "slug": "live-post",
-                       "title": "Live Post", "post_date": "2026-01-01T00:00:00Z",
+                       "title": "Live Post", "subtitle": None, "draft_title": "Live Post",
+                       "draft_subtitle": None, "cover_image": None, "audience": "everyone",
+                       "post_date": "2026-01-01T00:00:00Z",
                        "email_sent_at": None,
                        "body": json.dumps(body if body is not None else LIVE_BODY)}
+        self.record["draft_body"] = self.record["body"]
         self.calls = []
 
         class Cfg:
@@ -50,10 +53,13 @@ class FakeClient:
         return dict(self.record)
 
     def put(self, path, payload):
+        gate.redeem(self, "PUT", path, payload)
         self.calls.append(("PUT", path, payload))
+        self.record.update(payload)
         return {}
 
     def post(self, path, payload=None, hub=False):
+        gate.redeem(self, "POST", path, payload, hub)
         self.calls.append(("POST", path, payload))
         return {}
 
@@ -118,7 +124,7 @@ def test_update_preserves_editor_only_blocks_in_place(article):
 
 def test_no_preserve_drops_them_and_says_so(article):
     client = FakeClient()
-    run(client, article, "--yes", "--no-preserve")
+    run(client, article, "--yes", "--no-preserve", "--accept-losses")
     body = json.loads(client.calls[0][2]["draft_body"])
     assert [node["type"] for node in body["content"]] == ["paragraph", "paragraph"]
 
