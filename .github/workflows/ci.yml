@@ -18,6 +18,12 @@ jobs:
         exclude:
           - os: macos-latest
             python: "3.8"
+          # ubuntu-latest is 26.04, which has no build of Python 3.8.
+          - os: ubuntu-latest
+            python: "3.8"
+        include:
+          - os: ubuntu-22.04
+            python: "3.8"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
