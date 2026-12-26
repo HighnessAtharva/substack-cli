@@ -1,12 +1,15 @@
 # The Substack API, written down
 
-Substack publishes no API documentation. Everything below was learned by reading the
+Substack does not document the endpoints a post goes through. Its official
+[Developer API](https://substack.com/api-tos) covers public creator profiles only, and its
+[MCP server](https://support.substack.com/hc/en-us/articles/50834026608916) is read-only and
+open to Bestseller publications. Neither can write a post. Everything below was learned by reading the
 editor's own network traffic and by breaking real posts. Each item cost something, so
 they are written down here rather than rediscovered.
 
 If you are building your own client, this page is the most useful thing in the repo.
 
-## Hosts and auth
+## Hosts and Auth
 
 | Surface | Base | Cookie |
 |---|---|---|
@@ -21,7 +24,7 @@ transport for `requests` is fine. Swapping it for a shell out to `curl` is not.
 `user_id` using only `connect.sid`. That single call is why setup needs nothing but a URL
 and a cookie.
 
-## Endpoints in use
+## Endpoints in Use
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -44,9 +47,9 @@ and a cookie.
 | `GET`/`POST`/`DELETE` | `/drafts/{id}/scheduled_release?publication_id=` (hub) | Scheduling. |
 | `GET` | `/user/profile/self` (hub) | Confirm the hub cookie works. |
 
-## A published post has two bodies
+## A Published Post Has Two Bodies
 
-This is the single most important thing on this page.
+This matters more than any other fact in these notes.
 
 `title`, `subtitle`, and `body` are what readers see. `draft_title`, `draft_subtitle`,
 and `draft_body` are staging. They match until someone edits, then they diverge.
@@ -61,6 +64,13 @@ nothing a reader can see. Never report a push to a published post as live.
 It leaves `post_date` and `email_sent_at` untouched, so there is no email and no feed
 bump. The editor uses `{"send": true, "only_send": true}` for the opposite case, emailing
 an existing post without republishing its content.
+
+## No Conditional Write
+
+No endpoint is known that accepts a version, an ETag or a lock. So the tool reads the post again right before
+each write and stops when it changed. An edit that lands in the milliseconds between that read and the write
+is lost, and the tool cannot see it. `update` has a second gap of the same size, between the `PUT` and the
+`POST /publish`.
 
 ## Slugs
 
@@ -91,14 +101,27 @@ POST https://substack.com/api/v1/drafts/{id}/scheduled_release?publication_id={p
 {"trigger_at": "2027-01-09T09:00:00Z", "post_audience": "everyone", "email_audience": null}
 ```
 
-`email_audience: "none"` returns `500 {"error":""}` with no hint. The web-only value is
-JSON `null`. The other accepted values are `"everyone"`, `"only_paid"`, and
-`"founding"`.
+`email_audience: "none"` returns `500 {"error":""}` with no hint. Substack accepts JSON `null`,
+`"everyone"`, `"only_paid"`, and `"founding"`.
+
+**Unconfirmed: that `null` sends no email.** It follows from the name of the field, and nobody has checked an
+inbox. What Substack sends for each pair of `post_audience` and `email_audience` is unconfirmed too. The tool
+always sends the audience of the draft in both fields, or `null` in the second one with `--no-email`.
+
+**The name for founding members is `founding`.** Versions up to 1.0 sent `only_founding` as `post_audience`,
+and no test ever showed that Substack takes it. The
+[python-substack](https://github.com/ma2za/python-substack) library lists `everyone`, `only_paid`, `founding`
+and `only_free` for a post. The tool still reads `only_founding` and sends `founding`. It stops on
+`only_free`, because nobody has tried a release with it.
+
+It is unknown if Substack drops a pending release when the post goes live another way, or if a second `POST`
+replaces the first. So the tool refuses both cases.
 
 `GET` the same path lists the pending release, `DELETE` cancels it.
 
-**Notes cannot be scheduled.** There is no server-side endpoint for it. Any tool that
-claims to schedule a Note is running a local queue on your machine.
+**This tool cannot schedule a Note.** Substack added scheduled Notes to its own apps in
+[April 2026](https://on.substack.com/p/new-on-substack-post-templates-notes), so an endpoint
+exists. Nobody has mapped it here yet.
 
 ## Notes
 
@@ -129,7 +152,7 @@ parsing and looks like a missing file.
 A `substackcdn.com/image/fetch/...` url proxies an origin url, and the body reports the
 origin. Compare them unnormalised and an image you already have looks like a new one.
 
-## Marks and nodes
+## Marks and Nodes
 
 Substack accepts both `italic` and `em` and renders both as `<em>`. Same for `bold` and
 `strong`. Its editor writes `strong`/`em`, an API client naturally writes `bold`/`italic`,
@@ -147,7 +170,7 @@ An inline `video` node is independent of the post-level `video_upload_id`. Both 
 `null` while the video plays fine. The asset lives at
 `GET /api/v1/video/upload/{mediaUploadId}/src`, which is what the player requests.
 
-## Post templates
+## Post Templates
 
 `GET /post-templates` returns saved templates with `body` as a **JSON string**, not an
 object. Parse it before use.
@@ -167,7 +190,7 @@ The API reflects a write immediately while a browser may serve stale HTML. Confi
 server-side fetch plus a cache-busting query parameter.
 `PUT /api/v1/posts/{id}/clear_cache` exists and returns 403 with a normal `connect.sid`.
 
-## Finding more
+## Finding More
 
 Grep Substack's editor JS bundles rather than clicking buttons in production. Every
 endpoint above was found that way. Read before you write, use a throwaway draft, and never

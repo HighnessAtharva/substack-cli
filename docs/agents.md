@@ -35,7 +35,7 @@ An existing `AGENTS.md` is never overwritten. The instructions go in as a delimi
 and running the command again replaces that block rather than stacking a second copy. An
 existing skill file that differs is left alone until you pass `--force`.
 
-## Then just ask
+## Then Just Ask
 
 ```
 "what Substack drafts do I have?"
@@ -48,16 +48,17 @@ existing skill file that differs is left alone until you pass `--force`.
 
 The agent runs the commands. You approve the ones that matter.
 
-## What the instructions actually contain
+## The Rules File Holds Eight Rules
 
 The installed file is not a command list. It is the operating knowledge that stops an
 agent doing damage, because every rule in it traces to something that went wrong on a live
 newsletter.
 
-**Seven hard rules.** Never publish unless asked, because publishing emails every
-subscriber. Never update without auditing first. Never work around a refusal. Never create
+**Eight hard rules.** Never publish unless asked, because publishing emails every
+subscriber. Never answer a stopped update alone. Never add `--accept-losses`, `--make-free`, `--drop-block` or
+`--resend-email` without your yes. Never work around a refusal. Never create
 a test post on the live publication. Never claim a push to a published post went live.
-Never promise to schedule a Note, which Substack cannot do. Never touch the user's
+Never schedule a Note with this tool, because Substack's own app does that. Never touch the user's
 cookies.
 
 **The two-bodies trap.** A published post has a live copy and a staging copy. `push`
@@ -65,8 +66,7 @@ writes staging and returns success while the public page does not move. An agent
 this knowledge reports a change nobody can see. The instructions make `update` the only
 answer for a live post.
 
-**The safe edit loop.** Pull the live copy, edit it, audit it, then update. In that order,
-every time.
+**The safe edit loop.** Pull the live copy, edit it, preview it with `audit`, then update.
 
 **How to read the output.** Exit codes, the `--json` shape, and which field to gate on.
 
@@ -79,7 +79,7 @@ Read the whole thing:
 substack agent print
 ```
 
-## Scheduling, and what your agent should say about it
+## Scheduling, and What Your Agent Should Say About It
 
 Posts schedule for real. `substack schedule <id> --at "2027-01-12 09:00"` writes a
 server-side release that fires whether or not your machine is on, the same one the web
@@ -93,20 +93,21 @@ substack init --hub-token
 substack doctor            # says plainly whether scheduling is available
 ```
 
-Notes are the exception. Substack has no server-side scheduling endpoint for them, so
-nothing can schedule a Note, including this tool. The installed instructions tell your
-agent to say that rather than improvise, and to offer the honest substitute: schedule the
-command instead of the Note.
+Notes are the exception. This tool posts a Note at once and cannot schedule one. Substack
+schedules Notes itself, on the web and in its phone apps,
+[since April 2026](https://on.substack.com/p/new-on-substack-post-templates-notes). The installed
+instructions tell your agent to send you there first.
 
-In Claude Code that is a one-off scheduled task (a routine) that fires at the target time
+Your agent can also schedule the command instead of the Note. In Claude Code that is a one-off scheduled task (a routine) that fires at the target time
 and runs `substack note --file notes/tuesday.md`. Elsewhere it is `cron`, `at`, or Windows
 Task Scheduler calling the same line. The machine has to be awake either way, which your
 agent should tell you rather than let a Note quietly never post.
 
-## The gate an agent can reason about
+## The Gate an Agent Can Reason About
 
-`audit` is the command that makes autonomous editing safe. It compares the live page
-against what your local file would produce, and exits 1 when the file is not a superset.
+`audit` compares the last synced copy, the post on Substack and your file. It exits 1 when the file would
+undo a change made on Substack, or show paid text for free. It also exits 1 on a conversion warning, which
+`update` only prints. Your own edits do not fail it.
 
 ```bash
 substack audit post.md --json
@@ -116,29 +117,29 @@ substack audit post.md --json
 {
   "post_id": 209491778,
   "clean": false,
-  "problems": ["images"],
-  "images": {"local": 5, "live": 13, "live_only": 8},
-  "preserved": {"twitter2": 3, "youtube2": 1},
-  "destroyed": {},
-  "warnings": []
+  "problems": ["live"],
+  "base": "2026-12-20T09:14:02Z",
+  "blockers": [],
+  "paid_to_free": [],
+  "losses": ["image https://substackcdn.com/photo.png"],
+  "staging_losses": [],
+  "images": {"local": 1, "live": 2, "live_only": 1},
+  "removed": [],
+  "preserved": {"youtube2": 1},
+  "warnings": [],
+  "notices": []
 }
 ```
 
-`clean` is the whole decision. `preserved` lists the editor-only blocks that survive the
-rewrite. `destroyed` lists the ones that will not, which is the field an agent should quote
-back to you before asking whether to continue.
+When `clean` is false, the agent should quote `blockers`, `paid_to_free`, `losses` and `staging_losses`
+to you and ask. `update` compares again right before it writes, so it stops by itself when the post
+changed after the audit. `removed` lists what the writer took out, and it never fails the audit. `preserved` lists the editor-only blocks that survive the rewrite.
 
-As a shell gate:
-
-```bash
-substack audit post.md && substack update post.md --yes
-```
-
-## Why the CLI shape suits agents
+## Agents Work Well With a Command Line
 
 Every command exits `0` or `1`, so a chain stops on the first failure rather than plowing
-on. Every destructive action refuses to run without an explicit flag and prints what it
-would have done. Errors are written as instructions rather than stack traces, so a model
+on. The [table of effects](commands.md#the-effects-of-all-21-commands) names the commands that ask
+first and the ones that act at once. Set your agent to ask you before it runs those. Errors are written as instructions rather than stack traces, so a model
 reading one usually recovers without a second attempt.
 
 There is also an offline mode. `substack render post.md` converts markdown to Substack's
@@ -146,7 +147,7 @@ document format and sends nothing, which lets an agent verify its own output bef
 write reaches the network. It costs nothing and it catches missing images, raw HTML, and
 unrenderable tables.
 
-## Running headless
+## Running Headless
 
 For an agent in CI or a container, skip `init` and pass credentials as environment
 variables:
@@ -157,8 +158,8 @@ export SUBSTACK_SESSION_TOKEN="..."
 ```
 
 Give an unattended agent `push`, `pull`, `render`, and `audit`. Keep `publish`, `update`,
-`unpublish`, and `delete` behind a human. A session cookie expires every two to four weeks,
-so rotate the secret on that cadence.
+`unpublish`, and `delete` behind a human. A session cookie expires, so replace the secret when a
+run stops with 401 or 403.
 
 ## MCP
 
