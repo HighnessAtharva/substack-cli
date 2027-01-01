@@ -3,6 +3,39 @@
 All notable changes are recorded here. This project follows
 [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+
+- The comment `pull` writes for a video or an embed is never published. `update` used to send
+  it to the live page as visible text, and `audit` did not flag it. The comment now marks the
+  place where the real block goes back. Files pulled with older versions work too.
+- `push` puts marked blocks back from the copy on Substack, and warns about each one it cannot
+  find. It used to drop them from the draft in silence.
+- `update` and `audit` report a block inside a quote or a list that an update would destroy,
+  even when another block of the same kind is safe.
+- Two editor-only blocks in a row keep their order after an update.
+- An unchanged pullquote no longer publishes a second time as a plain quote.
+- An image that `pull` could not download goes back by its address, with a warning.
+- The hint for missing Pillow no longer points at an unrelated PyPI package.
+
+### Added
+
+- `render`, `push`, `update`, and `audit` warn about Markdown that shows as typed: strikethrough,
+  footnotes, list items on two lines, `~~~` code fences, tables with no outer `|`, HTML tags and
+  comments inside text, `[[wiki links]]`, and `==highlights==`. They also name images that stay
+  on another site.
+- `audit --json` has two new fields, `unmatched_markers` and `notices`.
+- `--version`, `--help`, `doctor`, and the installed agent instructions name the author. The
+  first line of `--version` is unchanged, and JSON output carries no credit.
+
+### Changed
+
+- The guides for commands, frontmatter, workflows, and troubleshooting are rewritten. They now say
+  which commands act at once and which four ask for `--yes`.
+- The docs cover Substack's own scheduled Notes, its profile-only Developer API, its read-only
+  MCP server, and the unrelated `substack-cli` package on PyPI.
+
 ## [1.2.0] - 2026-08-02
 
 ### Added

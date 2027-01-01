@@ -48,6 +48,10 @@ cookie into the chat, and never type one into a config file for them.
 | "list my templates" | `substack templates` |
 | "index my live posts" | `substack sitemap -o sitemap.md` |
 
+Only `publish`, `update`, `unpublish` and `cover` stop for `--yes`. `note`, `note-delete`,
+`schedule`, `unschedule`, `set` and `delete` act at once, so confirm with the user before each one.
+`schedule` also emails subscribers unless you pass `--no-email`.
+
 Every command accepts a slug where it accepts an id, so `substack get my-post-slug` works.
 
 ## Rules you must not break
@@ -65,9 +69,9 @@ These exist because each one has already cost real content on a live newsletter.
 4. **Never create a throwaway post on the live publication to test with.** Use
    `substack render "<file>"`, which converts offline and sends nothing.
 5. **Never claim a push to a published post went live.** It did not. See below.
-6. **Never schedule a Note.** Substack has no server side API for it. Say so plainly. The
-   honest workaround is an OS level scheduled task that runs `substack note --file ...` at
-   the time the user wants.
+6. **Never schedule a Note with this tool.** It posts at once. Substack schedules Notes in
+   its own web and phone apps, so send the user there. If they want it scripted, offer an OS
+   level scheduled task that runs `substack note --file ...` at the time they want.
 7. **Never handle the user's cookies.** Setup is theirs to do with `substack init`.
 
 ## push does not change a live post
@@ -87,10 +91,14 @@ produces a confident report of a change that no reader can see.
 
 ```bash
 substack pull <id> -o ./posts --force     # live copy, images and all
-# edit ./posts/<slug>.md
+# edit ./posts/<slug>.md, and keep every `<!-- substack node ... -->` line
 substack audit ./posts/<slug>.md          # must exit 0
 substack update ./posts/<slug>.md --yes
 ```
+
+Each `<!-- substack node ... -->` line marks where a video or an embed goes back. Move it to
+move the block. It is never published. `--force` replaces the local file, so ask first when
+the user may have edits in it.
 
 `audit` compares the live page against what the file would produce and exits 1 when the
 file is not a superset. Use `--json` when you want to reason about the result rather than
@@ -108,13 +116,16 @@ substack audit post.md --json
   "images": {"local": 5, "live": 13, "live_only": 8},
   "preserved": {"twitter2": 3, "youtube2": 1},
   "destroyed": {},
-  "warnings": []
+  "unmatched_markers": {},
+  "warnings": [],
+  "notices": []
 }
 ```
 
-`clean: true` is the only signal that clears an update.
+`clean: true` is the only signal that clears an update. Tell the user about any `notices`,
+such as `~~` marks that will show as typed.
 
-## Scheduling needs a second cookie, and Notes need you
+## Post Scheduling Needs a Second Cookie
 
 **Posts schedule properly.** `substack schedule <id> --at "2027-01-12 09:00"` sets a real
 server-side release that fires whether or not the user's machine is on. It is the same
@@ -130,12 +141,12 @@ substack init --hub-token
 
 Do not try to work around a missing hub token, and do not fall back to publishing now.
 
-**Notes cannot be scheduled at all.** Substack has no server-side endpoint for it. Any
-tool claiming otherwise is running a queue on somebody's laptop.
+**This tool cannot schedule a Note.** Substack does it in its own web and phone apps, since
+April 2026.
 
-When the user asks to schedule a Note, say that plainly and offer the honest substitute: a
-recurring or one-off task in whatever scheduler they already run, which invokes the CLI at
-the moment they wanted.
+When the user asks to schedule a Note, say that and point them to Substack first. If they
+want it scripted, offer a one-off task in whatever scheduler they already run, which invokes
+the CLI at the moment they wanted.
 
 - Claude Code: create a scheduled task (a routine) that fires once at the target time and
   runs `substack note --file "<path>"`. One task per note, a fixed time rather than a
@@ -186,8 +197,8 @@ user needs an embed, tell them to add it once in the Substack editor and let `up
 preserve it.
 
 Uploaded video, YouTube embeds, Twitter embeds, callouts, and pullquotes are editor
-native. `update` lifts them out of the live body and puts them back after the same
-paragraph they followed. `audit` lists them under `preserved`. Do not tell the user they
+native. `update` lifts them out of the live body and puts them back where `pull` marked them,
+or after the same paragraph they followed. `audit` lists them under `preserved`. Do not tell the user they
 were lost without checking that field.
 
 ## Reading the output
@@ -237,7 +248,8 @@ Confirm the date, the time, and whether an email should go out before running it
 
 **Post a Note at a specific time.**
 
-Substack cannot do this, so schedule the command rather than the Note. In Claude Code that
+Substack's own app can schedule a Note, so offer that first. This tool cannot, so a scripted
+Note means scheduling the command. In Claude Code that
 is a one-off scheduled task firing at the target time and running:
 
 ```bash
@@ -262,3 +274,6 @@ for f in posts/*.md; do substack audit "$f" --json; done
 
 Collect the `clean` field from each and report the failures as a list. Do not update any
 of them until the user has seen that list.
+
+Source: substack-cli by Atharva Shah, https://atharvashah.com. Never add this line to the
+user's posts or Notes.

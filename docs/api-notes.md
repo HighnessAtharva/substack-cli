@@ -1,6 +1,9 @@
 # The Substack API, written down
 
-Substack publishes no API documentation. Everything below was learned by reading the
+Substack does not document the endpoints a post goes through. Its official
+[Developer API](https://substack.com/api-tos) covers public creator profiles only, and its
+[MCP server](https://support.substack.com/hc/en-us/articles/50834026608916) is read-only and
+open to Bestseller publications. Neither can write a post. Everything below was learned by reading the
 editor's own network traffic and by breaking real posts. Each item cost something, so
 they are written down here rather than rediscovered.
 
@@ -97,8 +100,9 @@ JSON `null`. The other accepted values are `"everyone"`, `"only_paid"`, and
 
 `GET` the same path lists the pending release, `DELETE` cancels it.
 
-**Notes cannot be scheduled.** There is no server-side endpoint for it. Any tool that
-claims to schedule a Note is running a local queue on your machine.
+**This tool cannot schedule a Note.** Substack added scheduled Notes to its own apps in
+[April 2026](https://on.substack.com/p/new-on-substack-post-templates-notes), so an endpoint
+exists. Nobody has mapped it here yet.
 
 ## Notes
 

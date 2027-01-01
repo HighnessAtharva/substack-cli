@@ -1,29 +1,73 @@
 # Workflows
 
-Real things people use this for, with the commands that do them.
+Each recipe is a set of commands you can copy. Start with the first one, because the others build
+on it.
 
-## Write in your editor, publish from your terminal
+| You want to | Go to |
+|---|---|
+| Write a post in your own editor | [Send a file as a draft](#send-a-file-as-a-draft) |
+| Fix a post that is already live | [Edit a live post](#edit-a-live-post) |
+| Own a copy of everything | [Save every post](#save-every-post-to-your-computer) |
+| Move from another blog | [Move an old blog](#move-an-old-blog-to-substack) |
+| Plan a month ahead | [Schedule several posts](#schedule-several-posts) |
 
-The everyday loop.
+## Send a File as a Draft
 
 ```bash
-substack render post.md > /dev/null   # catch conversion warnings offline
-substack push post.md                 # draft, id written back to the file
-# read it in the Substack preview
-substack publish 209491778 --yes
+substack render post.md > /dev/null   # shows warnings, sends nothing
+substack push post.md                 # makes the draft and prints its link
+# read the draft in the Substack editor
+substack publish 209491778 --yes      # goes live and emails subscribers
 ```
 
-`render` is the cheap first check. It converts without sending anything, so a missing
-image or a stray HTML tag surfaces before you have touched the network.
+`render` needs no login, so a missing image shows up before anything leaves your computer. The push
+writes an `id` into the file, so run it again after each edit to update the same draft.
 
-## Keep your newsletter in git
+Add `--no-email` to `publish` when the post should reach the web and no inbox.
 
-Your posts live in a repo. Substack becomes an output target rather than the place your
-work is stored.
+## Edit a Live Post
+
+Get the live copy first. You may have added a photo or fixed a word in the browser since you last
+saved the file.
+
+```bash
+substack pull 209491778 -o ./posts --force   # replaces the file with the live copy
+# make your edits in ./posts/<slug>.md
+substack audit ./posts/<slug>.md && substack update ./posts/<slug>.md --yes
+```
+
+1. **Pull** replaces the local file. Commit or copy your own edits before you use `--force`.
+2. **Edit** the text, and keep each `<!-- substack node ... -->` line. It marks where a video or an
+   embed goes back. Move the line to move the block.
+3. **Audit** compares the file with the live post. It fails when an image or a block would be lost,
+   and then the update never runs.
+4. **Update** changes the live page. It sends no email and keeps the address and date.
+
+## Save Every Post to Your Computer
+
+```bash
+substack pull --published -o ./archive
+```
+
+Each live post becomes a Markdown file with its images in a folder beside it. The next run skips
+the files you have. Add `--force` to replace them with the live version.
+
+Save each backup in git, and you can see what changed since the last one.
+
+```bash
+substack pull --published -o ./archive --force
+git add archive && git commit -m "Substack archive"
+```
+
+## Keep Your Newsletter in Git
+
+Your files stay the original, and Substack gets a copy. Review a post in a pull request, then push
+the merged file.
 
 ```
 newsletter/
-  .substack.json        # gitignored, holds the session cookie
+  .gitignore            # lists .substack.json
+  .substack.json        # holds your login cookie, so never commit it
   posts/
     how-i-publish.md
     how-i-publish/
@@ -31,26 +75,20 @@ newsletter/
       diagram.png
 ```
 
-Review changes in a pull request, then push the merged file. If you ever leave Substack,
-you leave with everything.
+Run `substack init --local` in the folder to make that settings file.
 
-## Back up the whole archive
+## Move an Old Blog to Substack
+
+`push` takes any Markdown file, from Hugo, Jekyll, Astro, Obsidian or a Notion export.
+
+1. Add a `slug` to each file. The tool never guesses one.
+2. Test one file and read its warnings.
 
 ```bash
-substack pull --published -o ./archive
+substack render content/posts/one-post.md > /dev/null
 ```
 
-Every live post becomes markdown with its images downloaded beside it. Run it on a
-schedule and commit the result, and you have a real copy that does not depend on anyone
-else's uptime or terms of service.
-
-The first run is the slow one. After that, existing files are skipped unless you pass
-`--force`.
-
-## Move an existing blog in
-
-`push` does not care where a markdown file came from. Point it at a Hugo, Jekyll, Astro,
-Obsidian, or Notion export.
+3. Send them all as drafts.
 
 ```bash
 for file in content/posts/*.md; do
@@ -58,59 +96,41 @@ for file in content/posts/*.md; do
 done
 ```
 
-Add a `slug` to each file first. That is the only field the tool refuses to guess.
+Nothing goes live, so you can read each draft first. Publish old posts with `--no-email`, so
+subscribers do not get your whole archive.
 
-Check what a conversion produces before running the loop:
+## Schedule Several Posts
 
-```bash
-substack render content/posts/one-post.md | head -40
-```
-
-## Edit a live post safely
-
-`update` regenerates a live post's body from your markdown, which means anything on the
-page your file does not mention disappears. The order below is the whole safety story.
+Add the second cookie once with `substack init --hub-token`. Then push and schedule each post.
 
 ```bash
-substack pull 209491778 -o ./posts --force   # live copy, images and all
-# merge your edits into ./posts/<slug>.md
-substack audit ./posts/<slug>.md             # must exit 0
-substack update ./posts/<slug>.md --yes
+substack push week-1.md
+substack schedule week-1-slug --at "2027-01-09 09:00"
+substack push week-2.md
+substack schedule week-2-slug --at "2027-01-16 09:00"
 ```
 
-`audit` exits 1 when the local file is not a superset of the live page, so it works as a
-gate in any script:
+Substack holds the schedule, so your computer can be off. Each post emails your subscribers unless
+you add `--no-email`. The command does not ask first, so check the date before you press Enter.
 
-```bash
-substack audit post.md && substack update post.md --yes
-```
+## Push Drafts From GitHub Actions
 
-## Schedule a run of posts
-
-```bash
-substack push week-1.md && substack schedule 209491778 --at "2027-01-09 09:00"
-substack push week-2.md && substack schedule 209491902 --at "2027-01-16 09:00"
-```
-
-This is a real server-side release, the same one the web editor sets. It fires whether or
-not your machine is on. `--no-email` publishes to the web without emailing subscribers.
-
-## Publish from CI
-
-Every command reads environment variables, so nothing has to be on disk.
+Put your address and cookie in the repository secrets. After a merge, this job
+updates the draft of each changed post.
 
 ```yaml
-name: publish
+name: drafts
 on:
   push:
     branches: [main]
     paths: ["posts/**.md"]
 
 jobs:
-  publish:
+  push:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with: { fetch-depth: 2 }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12" }
       - run: pipx install "substack-cli[tables] @ git+https://github.com/HighnessAtharva/substack-cli"
@@ -119,53 +139,46 @@ jobs:
           SUBSTACK_PUBLICATION_URL: ${{ secrets.SUBSTACK_PUBLICATION_URL }}
           SUBSTACK_SESSION_TOKEN: ${{ secrets.SUBSTACK_SESSION_TOKEN }}
         run: |
-          git diff --name-only HEAD^ HEAD -- 'posts/*.md' | while read -r file; do
-            substack push "$file"
+          git diff --name-only --diff-filter=d HEAD^ HEAD -- 'posts/*.md' | while read -r file; do
+            if grep -q '^id:' "$file"; then substack push "$file"; fi
           done
 ```
 
-Push on merge and publish by hand. Automating `publish` means one bad merge emails your
-whole list.
+- Push each new post once from your own computer and commit the `id`. The job skips a file without
+  one, because it would make a new draft on every run.
+- Publish by hand. A bad merge would otherwise email your whole list.
+- Replace the cookie secret every two to four weeks, because the cookie expires.
 
-Remember that a session cookie expires every two to four weeks, so a CI secret needs
-rotating on that cadence.
+## Stop a Bad File in a Script
 
-## Lint before you publish
-
-`render` exits non-zero on nothing, but it prints warnings to stderr, so a pipeline can
-gate on them.
+`render` prints its warnings to stderr and still exits with `0`. Save the warnings to a file, and
+stop when that file has text in it.
 
 ```bash
 substack render post.md -o /tmp/post.json 2> /tmp/warnings
 test -s /tmp/warnings && { cat /tmp/warnings; exit 1; }
 ```
 
-Chain it with a spell checker, a prose linter, or a model pass. The whole point of a CLI
-is that it composes with tools you already run.
+Add a spell checker or a link checker to the same script.
 
-## Post Notes on a cadence
+## Post a Note From a File
 
 ```bash
-substack note --file notes/tuesday.md --dry-run   # read it back first
-substack note --file notes/tuesday.md
+substack note --file notes/tuesday.md --dry-run   # shows the text, posts nothing
+substack note --file notes/tuesday.md             # posts at once
 ```
 
-Notes publish immediately. Substack has no scheduling API for them, so if you want one at
-9am, schedule the command with `cron`, `at`, or Task Scheduler rather than looking for a
-flag that does not exist.
+For a Note at a set time, use the
+[scheduler in Substack's own apps](https://on.substack.com/p/new-on-substack-post-templates-notes).
+You can also run the second command from `cron` or Task Scheduler, and then your computer must be on.
 
-## Drive it from a coding agent
-
-The command surface is small, every destructive action needs an explicit flag, and every
-refusal explains itself. That makes it comfortable to hand to Claude Code, Cursor, or any
-agent that can run a shell.
-
-One command installs the rules the author uses:
+## Hand the Work to a Coding Agent
 
 ```bash
 substack agent install
 ```
 
-It writes a Claude Code skill, a Cursor rule, or an `AGENTS.md` block, whichever your
-project already uses, and the agent then runs the audit before the update without being
-told twice. Full detail in [agents.md](agents.md).
+This writes a rules file for Claude Code, Cursor or any agent that reads `AGENTS.md`. The rules tell
+the agent to make drafts, to audit before an update, and to ask before it publishes. An agent can
+ignore a rule, so also set yours to ask you before it runs a command that acts at once. The
+[command reference](commands.md) lists those commands.

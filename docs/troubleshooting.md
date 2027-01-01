@@ -1,165 +1,167 @@
 # Troubleshooting
 
-Start here:
+Run `substack doctor` first. It shows which settings file is in use, which publication it points
+at, whether each cookie works, and whether Pillow is installed.
 
 ```bash
 substack doctor
 ```
 
-It prints which config it loaded, which publication it points at, whether each cookie
-works, and whether Pillow is installed. Most problems are visible in that output.
+Add `-v` before a command, as in `substack -v push post.md`, to see each request.
 
-Add `-v` to any command to log every HTTP call.
+## Fix an Expired or Missing Login
 
----
+### Error 401 or 403 Means the Cookie Expired
 
-## `No Substack credentials found`
+A cookie lasts two to four weeks. The message names the one that died. Copy a new value from your
+browser and save it.
 
-Nothing was found in the environment, in a `.substack.json`, or in the per-user config.
-Run `substack init`, or export `SUBSTACK_PUBLICATION_URL` and `SUBSTACK_SESSION_TOKEN`.
-
-If you did set them, `doctor` will tell you which file it actually read. A `.substack.json`
-in a parent directory beats your per-user config.
-
-## `returned 401 (auth failed)` or `403`
-
-Your session cookie expired. They last two to four weeks.
-
-The error names which cookie died and lists the refresh steps. `connect.sid` comes from
-your publication domain, `substack.sid` from `substack.com`. See
-[authentication.md](authentication.md).
-
-## `403` on a note delete
-
-The note is already gone, or it is not yours. The tool checks first and says so plainly,
-so a 403 here really does mean the note does not exist.
-
-## `Cloudflare` errors, or a write that hangs
-
-You are not using this tool's transport. Cloudflare blocks `curl` and Go clients on
-writes. Python's `urllib` with a browser User-Agent passes. If you wrapped the CLI in a
-shell script that shells out to `curl`, that is the cause.
-
-## `has no slug in its frontmatter`
-
-Add one. The tool refuses to guess because Substack invents a truncated slug at publish
-time and the URL you wanted then 404s with no redirect.
-
-```markdown
-slug: my-post-url
+```bash
+substack init               # connect.sid, from the address of your publication
+substack init --hub-token   # substack.sid, from substack.com, for scheduling
 ```
 
-## `has an invalid slug`
+The [authentication guide](authentication.md) shows where the browser keeps each one.
 
-Lowercase words joined by single hyphens. No capitals, spaces, slashes, underscores,
-trailing hyphens, or double hyphens.
+### `No Substack credentials found`
 
-## `Substack set the slug to ... forcing it back`
+The tool found no settings file and no environment variables. Run `substack init`. In a script, set
+`SUBSTACK_PUBLICATION_URL` and `SUBSTACK_SESSION_TOKEN`.
 
-Working as intended. Substack overrode your slug and the guard put it back. No action
-needed.
+### The Tool Uses the Wrong Publication
 
-## `could not hold the slug`
+A `.substack.json` in this folder, or in a folder above it, beats your main settings file.
+`substack doctor` prints the path of the file it read.
 
-Substack refused the slug twice. Almost always another post already owns it. Pick a
-different one, or find the other post with `substack list --published`.
+### Scheduling Says a Cookie Is Missing
 
-## My push said OK but the live page did not change
+`schedule` and `unschedule` need a second cookie. Add it once with `substack init --hub-token`.
 
-The post is published, and `push` only writes the staging copy. Use `update`.
+## The Live Page Did Not Change
+
+### `push` Said OK and Readers See the Old Post
+
+`push` never touches a live post. It writes the copy that the Substack editor shows. Use `update` to
+change the live page.
 
 ```bash
 substack audit post.md && substack update post.md --yes
 ```
 
-## `is not published. Use push for drafts`
+### `is not published. Use push for drafts`
 
-The reverse case. `update` re-publishes to make a change public, which makes no sense for
-a draft. Use `push`.
+`update` works on live posts only. Use `push` for a draft.
 
-## `update` deleted my images
+### `update` Deleted My Images
 
-Run `audit` next time. It exits 1 exactly when this would happen.
+Those images were only on the live page, so your file did not have them. Substack has no undo.
 
-Images added in the Substack editor never existed in your markdown, and `update`
-regenerates the body from markdown, so it cannot know about them. Recover with:
+1. Look for the images on your computer, or in an earlier `substack pull`.
+2. Add them to the file and run `update` again.
+3. Run `audit` before each update from now on. It fails when this would happen.
 
-```bash
-substack pull <id> -o ./recovered --force
+## Fix a Slug the Tool Refuses
+
+### `has no slug in its frontmatter`
+
+Add a line to the top block. Without it, Substack invents an address and cuts it short.
+
+```markdown
+slug: my-post-url
 ```
 
-That downloads the live copy including the images, and you merge from there.
+### `has an invalid slug`
 
-## `skipped N image(s) not found on disk`
+Use lowercase words joined by single hyphens. Spaces, capitals, slashes and underscores fail.
 
-The path is relative to the markdown file, not to your shell's working directory. Check
-the case of the filename too, which matters on Linux and in CI even when it does not
-matter locally.
+### `could not hold the slug`
 
-## Tables are missing from my post
+Substack refused your slug, usually because another post has it. Find that post with
+`substack list --published`, or choose a new slug.
 
-Pillow is not installed.
+### `Substack set the slug to` Is Only a Notice
+
+Substack changed your slug, and the tool changed it back. You have nothing to fix.
+
+## Images and Tables
+
+### `skipped 1 image(s) not found on disk`
+
+Write the path from the folder of the Markdown file. Check the capital letters too, because
+`Photo.PNG` and `photo.png` are different files on Linux.
+
+### A Table Is Missing From the Post
+
+Substack has no tables, so the tool draws each one as a picture. That needs Pillow.
 
 ```bash
-pip install Pillow
+pipx inject substack-cli Pillow       # after a pipx install
+pip install Pillow                    # after a pip install
 ```
 
-Substack has no table node, so a table has to be rendered to an image. Without Pillow the
-table is skipped rather than published as a paragraph of pipes.
+### A Table Has the Wrong Font
 
-## Tables render with the wrong font
-
-No suitable TrueType font was found, so Pillow's bitmap default was used. Install any of
-DejaVu Sans, Liberation Sans, or Arial. On Debian and Ubuntu:
+The tool found no font that it can use. Install DejaVu Sans, Liberation Sans or Arial. On Ubuntu and
+Debian:
 
 ```bash
 sudo apt-get install fonts-dejavu-core
 ```
 
-## `«COVER»` appears at the top of my post
+### `«COVER»` Shows at the Top of a Post
 
-Your saved post template has a cover placeholder and no cover resolved, on a version that
-did not clean it up. Set `cover:` in frontmatter, or drop `--template`.
+Your saved template has a line for a cover, and an old version of the tool left it there. Install the
+latest version, or add a `cover` field to the file.
 
-## `No post template named X`
+### `No post template named X`
 
-Names are matched case-insensitively against `substack templates`. Create a template in
-the Substack editor first: new post, then the `...` menu, then save as template.
+`substack templates` lists the names you can use. Make a new template in the Substack editor: start a
+post, open the `...` menu, and save it as a template.
 
-## Scheduling says the cookie is missing
+## Scheduling and Notes
 
-`schedule` and `unschedule` run against `substack.com`, which needs a second cookie.
+### The Scheduled Time Is Hours Off
 
-```bash
-substack init --hub-token
-```
+`--at "2027-01-09 09:00"` means your computer's local time. The command prints the UTC time that it
+sent, which looks different and is the same moment. In a script on a server, add the time zone, as
+in `2027-01-09T09:00:00+01:00`.
 
-## `500` with an empty error body on schedule
+### `note-delete` Says the Note Does Not Exist
 
-You sent `email_audience: "none"`. The web-only value is JSON `null`. The tool sends the
-right one, so this only appears if you are calling the API yourself.
+The Note is already gone, or it belongs to another account. Check the id.
 
-## The scheduled time is wrong by hours
+## The Command Does Not Start
 
-`--at "2027-01-09 09:00"` is your local time and gets converted to UTC. The output prints
-the UTC value it sent. Pass a full RFC3339 timestamp if you want no conversion at all.
+### `substack: command not found`
 
-## `--limit 100` returns 400
-
-Substack caps a page at 50. The tool pages for you, so pass whatever limit you want to the
-CLI. That cap only bites if you are calling the API directly.
-
-## `substack: command not found`
-
-The install directory is not on PATH. Use the module form, which always works:
+Your terminal cannot find the folder that holds the command. After a pipx install, run
+`pipx ensurepath` and open a new terminal. This form works at once after a pip install:
 
 ```bash
-python -m substack_cli --help
+python3 -m substack_cli --help
 ```
 
-Or install with `pipx`, which handles PATH.
+### A Different `substack` Tool Starts
 
-## Something else
+`pip install substack-cli` installs a project from another author. Remove it, then install this tool
+from GitHub as the [installation guide](installation.md) shows.
 
-Open an issue with the command you ran, the full output including any `-v` lines, your
-Python version, and your OS. Never paste a cookie into an issue.
+## Your Own Code Calls Substack
+
+### Cloudflare Blocks a Write
+
+Cloudflare rejects `curl` and some other clients. This tool uses Python's `urllib` with a browser
+User-Agent, which passes.
+
+### `--limit 100` Returns 400
+
+Substack returns 50 posts at most in one request. The tool asks for several pages for you.
+
+### Scheduling Returns 500 With an Empty Body
+
+Send `null` for `email_audience` when you want no email. The text `"none"` causes this error.
+
+## Report a Problem on GitHub
+
+Open an [issue](https://github.com/HighnessAtharva/substack-cli/issues) with the command, its full
+output, your Python version and your system. Remove every cookie before you paste.

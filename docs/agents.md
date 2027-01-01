@@ -57,7 +57,7 @@ newsletter.
 **Seven hard rules.** Never publish unless asked, because publishing emails every
 subscriber. Never update without auditing first. Never work around a refusal. Never create
 a test post on the live publication. Never claim a push to a published post went live.
-Never promise to schedule a Note, which Substack cannot do. Never touch the user's
+Never schedule a Note with this tool, because Substack's own app does that. Never touch the user's
 cookies.
 
 **The two-bodies trap.** A published post has a live copy and a staging copy. `push`
@@ -93,12 +93,12 @@ substack init --hub-token
 substack doctor            # says plainly whether scheduling is available
 ```
 
-Notes are the exception. Substack has no server-side scheduling endpoint for them, so
-nothing can schedule a Note, including this tool. The installed instructions tell your
-agent to say that rather than improvise, and to offer the honest substitute: schedule the
-command instead of the Note.
+Notes are the exception. This tool posts a Note at once and cannot schedule one. Substack
+schedules Notes itself, on the web and in its phone apps,
+[since April 2026](https://on.substack.com/p/new-on-substack-post-templates-notes). The installed
+instructions tell your agent to send you there first.
 
-In Claude Code that is a one-off scheduled task (a routine) that fires at the target time
+Your agent can also schedule the command instead of the Note. In Claude Code that is a one-off scheduled task (a routine) that fires at the target time
 and runs `substack note --file notes/tuesday.md`. Elsewhere it is `cron`, `at`, or Windows
 Task Scheduler calling the same line. The machine has to be awake either way, which your
 agent should tell you rather than let a Note quietly never post.
@@ -137,8 +137,9 @@ substack audit post.md && substack update post.md --yes
 ## Why the CLI shape suits agents
 
 Every command exits `0` or `1`, so a chain stops on the first failure rather than plowing
-on. Every destructive action refuses to run without an explicit flag and prints what it
-would have done. Errors are written as instructions rather than stack traces, so a model
+on. `publish`, `update`, `unpublish` and `cover` refuse to run without
+`--yes` and print what they would do. Other commands act at once, such as `note`, `schedule`, `set`
+and `delete`, so set your agent to ask you before it runs those. Errors are written as instructions rather than stack traces, so a model
 reading one usually recovers without a second attempt.
 
 There is also an offline mode. `substack render post.md` converts markdown to Substack's

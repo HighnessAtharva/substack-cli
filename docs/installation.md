@@ -3,6 +3,9 @@
 `substack-cli` needs Python 3.8 or newer and nothing else. It imports only the standard
 library, so there is no dependency tree to resolve and no wheel to compile.
 
+> **Do not run `pip install substack-cli`.** The PyPI package with that name is an unrelated
+> project. This tool installs from GitHub only.
+
 ## pipx (recommended)
 
 [pipx](https://pipx.pypa.io) puts the `substack` command on your PATH in its own isolated
@@ -62,7 +65,8 @@ Substack's editor has no table node, so this tool renders markdown tables to a P
 publish time. That single feature needs [Pillow](https://python-pillow.org).
 
 ```bash
-pip install Pillow
+pip install Pillow                    # after a pip install
+pipx inject substack-cli Pillow       # after a pipx install
 ```
 
 Without Pillow, a table is skipped with a loud warning and the rest of the post publishes

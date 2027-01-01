@@ -130,7 +130,10 @@ def block(node, images, depth=0):
         alt = inline(caption.get("content", [])) if caption else ""
         return f"![{alt}]({relative})"
     if kind == "pullquote":
-        return "> " + inline(children).strip()
+        # The text sits in the node itself or in paragraphs inside it.
+        inner = (inline(children) if all(child.get("type") == "text" for child in children)
+                 else "\n\n".join(block(child, images, depth) for child in children)).strip()
+        return "\n".join("> " + line if line else ">" for line in inner.split("\n"))
     if kind in TEMPLATE_TYPES:
         return ""
     return f"<!-- substack node not representable in markdown: {kind} -->"

@@ -1,7 +1,8 @@
 # Authentication
 
-Substack has no public API and issues no API keys. Your browser authenticates with a
-session cookie, and so does this tool. You copy that cookie once, and the tool sends it
+Substack has no official API that can write a post. Its
+[Developer API](https://substack.com/api-tos) returns public profile data only. Your browser
+authenticates with a session cookie, and so does this tool. You copy that cookie once, and the tool sends it
 the same way your browser does.
 
 There are two cookies. You need the first one. You only need the second if you want to

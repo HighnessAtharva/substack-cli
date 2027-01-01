@@ -17,7 +17,7 @@ editor.
 [![CI](https://img.shields.io/github/actions/workflow/status/HighnessAtharva/substack-cli/ci.yml?branch=main&style=flat-square&label=tests)](https://github.com/HighnessAtharva/substack-cli/actions)
 [![Stars](https://img.shields.io/github/stars/HighnessAtharva/substack-cli?style=flat-square&color=f5a524)](https://github.com/HighnessAtharva/substack-cli/stargazers)
 
-[Quickstart](#ship-a-post-in-three-commands) · [Agents](#hand-it-to-your-agent) · [What it does](#the-twelve-jobs-it-does) · [Commands](#every-command) · [Docs](docs/) · [Why](#substack-has-no-api-so-i-wrote-one)
+[Quickstart](#ship-a-post-in-three-commands) · [Agents](#hand-it-to-your-agent) · [What it does](#the-twelve-jobs-it-does) · [Commands](#every-command) · [Docs](docs/) · [Why](#substacks-official-api-cannot-publish)
 
 <img src="assets/flow.svg" width="980" alt="The loop: push a markdown file to a draft, publish or schedule the draft, update a live post through the audit gate, and pull the whole archive back to markdown">
 
@@ -121,9 +121,9 @@ file with `substack agent print`, or in [docs/agents.md](docs/agents.md).
 
 > [!WARNING]
 > Scheduling a **post** is real and server-side. It needs a second cookie, saved once with
-> `substack init --hub-token`. Scheduling a **Note** is impossible, because Substack has no
-> endpoint for it. Your agent will offer to schedule the command instead. That means a Claude
-> Code routine, a `cron` entry, or a Task Scheduler job that runs `substack note` on time.
+> `substack init --hub-token`. This tool cannot schedule a **Note**. Substack has done that
+> in its own web and phone apps [since April 2026](https://on.substack.com/p/new-on-substack-post-templates-notes),
+> so your agent will point you there.
 
 ## The twelve jobs it does
 
@@ -222,6 +222,11 @@ You build a local index of every live post, ready to commit beside your drafts.
 </tr>
 </table>
 
+> [!WARNING]
+> Install from GitHub, as shown in [installation.md](docs/installation.md). The PyPI package
+> named `substack-cli` is an unrelated project, so `pip install substack-cli` gives you a
+> different tool.
+
 It runs on the Python standard library alone. No dependencies to install, no API key to
 request, no browser to automate, and no Node runtime anywhere. Pillow is the one optional
 extra, and only if you want tables rendered.
@@ -244,7 +249,8 @@ non-zero when the update would lose something.
 Some blocks live only in the editor and markdown cannot express them. That covers YouTube
 embeds, uploaded video, Twitter embeds, callouts and pullquotes. `update` extracts them from
 the live body and re-anchors each one after the same paragraph it followed. Rewriting the text
-around them does not lose them.
+around them does not lose them. `pull` marks each spot with a comment line, and `update` puts
+the block back where that line stands. Readers never see the line.
 
 ## Every command
 
@@ -253,7 +259,7 @@ around them does not lose them.
 </div>
 
 <details>
-<summary><b>All 22 commands, with what each one does</b></summary>
+<summary><b>All 21 commands, with what each one does</b></summary>
 
 <br>
 
@@ -286,9 +292,12 @@ around them does not lose them.
 
 Full reference with every flag: [docs/commands.md](docs/commands.md).
 
-## Substack has no API, so I wrote one
+## Substack's Official API Cannot Publish
 
-No public API, no official CLI, and no `git push` for a newsletter. Everything runs through a
+Substack has a [Developer API](https://substack.com/api-tos), and it returns public profile facts about
+creators. Its [MCP server](https://support.substack.com/hc/en-us/articles/50834026608916)
+lets Bestseller publications read their own data. Neither one can create, edit, or publish a
+post. There is no official CLI and no `git push` for a newsletter, so writing runs through a
 web editor that owns your content, your formatting, and your workflow. You cannot draft in
 your own editor, keep posts in version control, run a linter over them, or script a publish.
 
@@ -331,10 +340,12 @@ Obsidian, or a Notion export. The archive moves across without you touching the 
 **CI drives the pipeline.** Lint, spell-check, score, or run a model pass over a file, then
 push and schedule it. Every command is scriptable and exits non-zero on failure.
 
-## Nothing destructive happens by accident
+## Four Commands Ask Before They Act
 
-- `publish`, `update`, and `unpublish` all refuse to run without `--yes`, and each one prints
+- `publish`, `update`, `unpublish`, and `cover` refuse to run without `--yes`, and each one prints
   what it is about to do first.
+- `note`, `note-delete`, `schedule`, `unschedule`, `set`, and `delete` act at once. `note` has a
+  `--dry-run`.
 - `delete` refuses published posts outright and tells you to `unpublish` first.
 - `update` prints its destroy list before it touches anything, and `audit` exits 1 when the
   local file is not a superset of the live page.
@@ -367,7 +378,7 @@ push and schedule it. Every command is scriptable and exits non-zero on failure.
 
 ## Contributing
 
-Issues and pull requests are welcome. The test suite is 122 offline checks that run in under a
+Issues and pull requests are welcome. The test suite is 190 offline checks that run in under a
 second, and every one of them pins a bug that reached a live newsletter.
 
 ```bash

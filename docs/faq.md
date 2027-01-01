@@ -44,18 +44,30 @@ walks up from the current directory to find it.
 
 ## Will it email my subscribers by accident?
 
-No command emails anyone unless you ask.
+`push` only makes a draft, so nobody gets an email.
 
-`publish` needs `--yes` and emails by default, which is the behavior most people want.
-Pass `--no-email` to put the post on the web quietly. `update` never emails, and never
-bumps the post in the feed. `schedule --no-email` sets a web-only release.
+`publish` sends one, and it stops until you add `--yes`. `schedule` also sends one at the set time,
+and it does not ask first. Add `--no-email` to either to skip the email. `update` never emails, and never
+bumps the post in the feed.
 
 ## Can it schedule Notes?
 
-No, and neither can anything else. Substack has no server-side scheduling endpoint for
-Notes. Tools that claim to schedule them run a local queue that only fires if your machine
-is awake. Use `cron`, `at`, or Task Scheduler to run `substack note` at the time you want,
-and know that is what you are doing.
+No. Substack does it itself, on the web and in its phone apps,
+[since April 2026](https://on.substack.com/p/new-on-substack-post-templates-notes). Schedule the
+Note there. If you need it scripted, run `substack note` from `cron`, `at`, or Task
+Scheduler, and keep that machine awake.
+
+## Does Substack Have an Official API?
+
+Yes, a narrow one. The [Developer API](https://substack.com/api-tos) returns public facts about
+creators. Bestseller publications can also connect an AI assistant to a read-only
+[MCP server](https://support.substack.com/hc/en-us/articles/50834026608916). Neither can create,
+edit, or publish a post, which is why this tool uses your session cookie.
+
+## Is `substack-cli` on PyPI the Same Tool?
+
+No. That package is an unrelated project with the same name. Install this one from GitHub,
+as [installation.md](installation.md) shows.
 
 ## Does it support comments, subscribers, or analytics?
 
@@ -104,8 +116,9 @@ and 2 pullquotes, with nothing in the output saying so.
 ## Can I use it from a script or an agent?
 
 Yes. Every command exits `0` on success and `1` on a failure, prints machine-readable JSON
-where it makes sense, and refuses destructive actions without an explicit flag. See
-[workflows.md](workflows.md) and [agents.md](agents.md).
+where it makes sense, and asks for `--yes` before `publish`, `update`, `unpublish` and
+`cover`. Every other command acts at once. See [commands.md](commands.md) and
+[agents.md](agents.md).
 
 ## How do I contribute?
 

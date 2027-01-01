@@ -14,6 +14,8 @@ from .errors import CLIError, die
 from .md2pm import Converter
 from .pm2md import ImageStore, doc_to_markdown
 
+CREDIT = "Made by Atharva Shah, https://atharvashah.com"
+
 EPILOG = """\
 examples:
   substack init                              save credentials, verify them
@@ -32,7 +34,7 @@ examples:
   substack note "shipping something small today"
 
 docs: https://github.com/HighnessAtharva/substack-cli
-"""
+""" + CREDIT + "\n"
 
 
 # ---------------------------------------------------------------- helpers
@@ -53,8 +55,41 @@ def build_converter(client, path, args):
                      with_images=with_images)
 
 
+def count_kinds(counts):
+    return ", ".join(f"{count} x {kind}" for kind, count in sorted(counts.items()))
+
+
+def warn_unmatched(unmatched, where):
+    if unmatched:
+        ui.warn(f"{count_kinds(unmatched)} marked in your file, with no matching block "
+                f"{where}. The marker line is left out of the post. Add the block in "
+                f"Substack's editor, or delete the line.")
+
+
+def restore_marked(client, post_id, doc, report):
+    """Put marked blocks back before a push, from the copy Substack already holds.
+
+    `push` replaces the staging copy, so a video in there would go. Staging is
+    read first. The live copy is the fallback for a post whose staging lost it.
+    """
+    if not report.markers:
+        return doc
+    natives, unmatched = [], posts.match_markers(doc, [], report.markers)[1]
+    draft = client.draft(post_id) if post_id else {}
+    for field in ("draft_body", "body"):
+        found = posts.extract_natives(posts.load_body(draft, field))
+        missing = posts.match_markers(doc, found, report.markers)[1]
+        if sum(missing.values()) < sum(unmatched.values()):
+            natives, unmatched = found, missing
+    doc, placed, _ = posts.splice_natives(doc, natives, report.markers, marked_only=True)
+    if placed:
+        ui.step(f"kept {placed} editor-only block(s) from the copy on Substack")
+    warn_unmatched(unmatched, "on Substack for this post")
+    return doc
+
+
 def report_warnings(report):
-    for line in report.warnings:
+    for line in report.warnings + report.notices:
         ui.warn(line)
     for name in report.uploaded:
         ui.step(f"uploaded image: {name}")
@@ -230,7 +265,8 @@ def cmd_doctor(client, args):
         ui.ok("Pillow installed, markdown tables will render")
     except ImportError:
         ui.warn("Pillow missing, markdown tables will be skipped "
-                "(pip install 'substack-cli[tables]')")
+                "(pip install Pillow, or pipx inject substack-cli Pillow)")
+    print(ui.dim(CREDIT))
 
 
 def cmd_list(client, args):
@@ -281,7 +317,13 @@ def cmd_render(client, args):
         ui.ok(f"wrote {args.out} ({len(doc['content'])} top-level nodes)")
     else:
         print(json.dumps(doc, indent=2))
-    for line in report.warnings:
+    warnings = report.warnings + report.notices
+    if report.markers:
+        kinds = posts.match_markers(doc, [], report.markers)[1]
+        warnings.append(f"left out {count_kinds(kinds)}, which only Substack's editor can "
+                        f"make. `update` and `push` put it back when the post on Substack "
+                        f"still has it. A new draft will not have it.")
+    for line in warnings:
         print(ui.yellow("WARN  " + line), file=sys.stderr)
 
 
@@ -296,6 +338,7 @@ def cmd_push(client, args):
     converter = build_converter(client, path, args)
     doc, report = converter.convert(body)
     report_warnings(report)
+    doc = restore_marked(client, post_id, doc, report)
 
     cover = cover_url_for(client, fields, path, enabled=not args.no_images)
     template = template_name(client, args)
@@ -354,9 +397,8 @@ def cmd_update(client, args):
 
     live_body = posts.load_body(draft)
     natives = [] if args.no_preserve else posts.extract_natives(live_body)
-    destroyed = posts.native_census(live_body)
-    if natives:
-        destroyed = {}                          # preserved verbatim, so nothing is lost
+    destroyed = (posts.native_census(live_body) if args.no_preserve
+                 else posts.split_census(live_body)[1])
 
     if not args.yes:
         lines = [f"`update` rewrites the LIVE page for '{draft.get('title')}'.", "",
@@ -386,11 +428,16 @@ def cmd_update(client, args):
     report_warnings(report)
 
     if natives:
-        doc, placed, orphaned = posts.splice_natives(doc, natives)
+        unmatched = posts.match_markers(doc, natives, report.markers)[1]
+        doc, placed, orphaned = posts.splice_natives(doc, natives, report.markers)
         ui.step(f"preserved {placed} editor-only block(s)")
         if orphaned:
             ui.warn(f"{len(orphaned)} block(s) lost their anchor and moved to the end "
                     f"of the article: {', '.join(orphaned)}")
+    else:
+        unmatched = posts.match_markers(doc, [], report.markers)[1]
+    if not args.no_preserve:
+        warn_unmatched(unmatched, "on the live page")
 
     cover = cover_url_for(client, fields, path, enabled=not args.no_images)
     template = template_name(client, args)
@@ -431,10 +478,7 @@ def audit_report(client, args, path, fields, body):
     live_body = posts.load_body(draft)
 
     # Blocks only Substack's editor can make.
-    census = posts.native_census(live_body)
-    preserved_types = {node.get("type") for _, _, node in posts.extract_natives(live_body)}
-    preserved = {kind: count for kind, count in census.items() if kind in preserved_types}
-    destroyed = {kind: count for kind, count in census.items() if kind not in preserved_types}
+    preserved, destroyed = posts.split_census(live_body)
 
     # Images. Substack renames every upload to a CDN uuid, so filenames are
     # useless for matching. Counting what is not template chrome is the honest
@@ -453,6 +497,8 @@ def audit_report(client, args, path, fields, body):
         base_dir=path.parent,
         upload=lambda local: f"local://{local.name}").convert(body)
     local_images = len(posts.image_census(predicted))
+    unmatched = posts.match_markers(
+        predicted, posts.extract_natives(live_body), report.markers)[1]
 
     # Formatting applied in the editor is invisible to a text diff, so compare
     # node-type counts instead of reading the text.
@@ -482,6 +528,8 @@ def audit_report(client, args, path, fields, body):
         problems.append("images")
     if report.warnings:
         problems.append("conversion")
+    if unmatched:
+        problems.append("markers")
 
     return {
         "file": str(path),
@@ -495,7 +543,9 @@ def audit_report(client, args, path, fields, body):
         "preserved": preserved,
         "destroyed": destroyed,
         "structure_shortfall": structure,
+        "unmatched_markers": unmatched,
         "warnings": list(report.warnings),
+        "notices": list(report.notices),
     }
 
 
@@ -536,7 +586,8 @@ def cmd_audit(client, args):
     else:
         ui.ok(f"images: {images['local']} local, {images['live']} live (nothing to lose)")
 
-    for line in result["warnings"]:
+    warn_unmatched(result["unmatched_markers"], "on the live page")
+    for line in result["warnings"] + result["notices"]:
         ui.warn(line)
 
     if result["structure_shortfall"]:
@@ -820,7 +871,7 @@ def cmd_note(client, args):
 
     response = client.post("/comment/feed", payload)
     ui.ok(f"posted note {response['id']}")
-    ui.step("notes publish immediately, Substack has no scheduling API for them")
+    ui.step("this command posts at once. To schedule a Note, use Substack's own app or editor")
 
 
 def cmd_note_delete(client, args):
@@ -862,7 +913,7 @@ def build_parser():
         description="Push, pull, and publish Substack posts from the command line.",
         epilog=EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--version", action="version", version=f"substack-cli {__version__}")
+    parser.add_argument("--version", action="version", version=f"substack-cli {__version__}\n{CREDIT}")
     parser.add_argument("--config", metavar="PATH", help="use this config file")
     parser.add_argument("-v", "--verbose", action="store_true", help="log every HTTP call")
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")

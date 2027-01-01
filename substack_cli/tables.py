@@ -24,7 +24,7 @@ class TableRenderError(RuntimeError):
 
 
 PILLOW_HINT = ("Pillow is not installed, so markdown tables cannot be rendered. "
-               "Install it with: pip install 'substack-cli[tables]'")
+               "Install it with: pip install Pillow, or pipx inject substack-cli Pillow")
 
 # Rendered at 2x so Substack's downscale to its 1456px content column stays sharp.
 SCALE = 2

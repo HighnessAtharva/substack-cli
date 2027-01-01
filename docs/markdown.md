@@ -36,7 +36,8 @@ A local path is uploaded to Substack's CDN and embedded. The path is relative to
 markdown file, and URL-encoded characters are decoded, so `![](my%20shot.png)` finds
 `my shot.png`.
 
-An `http` or `https` source is embedded as-is with no upload.
+An `http` or `https` source is embedded as-is with no upload, so the picture can vanish when that
+site removes it. Save it to your folder if you want Substack to keep a copy.
 
 A path that does not resolve is skipped with a warning that names it. The post still
 publishes, with a hole where the image was.
@@ -82,8 +83,22 @@ is still a code block, which is correct.
 
 **Nested lists.** A sublist flattens into the parent list.
 
-**Footnotes, definition lists, task lists, strikethrough.** None have a ProseMirror
-counterpart in Substack's schema.
+**Footnotes, definition lists, task lists, strikethrough, `==highlights==` and `[[wiki links]]`.** The
+converter has no support for them, so the marks publish as typed.
+
+**HTML inside a sentence.** A tag such as `<kbd>` and a comment such as `<!-- note -->` publish as
+typed.
+
+**Code fences made of `~~~`.** Only three backticks open a code block.
+
+**Tables with no `|` at the start of a line.** Each row must start with `|`. Other rows publish as
+plain text.
+
+**List items on more than one line.** The first line stays in the list and the rest becomes
+its own paragraph. Keep each item on one line.
+
+`render`, `push`, `update`, and `audit` warn about everything in this section except nested lists,
+definition lists, and task lists.
 
 **Paywall markers, buttons, subscribe widgets, and embeds.** These are editor-native
 blocks. Put them in a saved post template and the tool will wrap every push in it, or
@@ -94,18 +109,28 @@ create them once in the editor and let `update` preserve them.
 Uploaded video, YouTube embeds, Twitter embeds, callouts, pullquotes, and post embeds
 have no markdown form. They are not lost.
 
-`update` extracts every one of them from the live body before regenerating, then
-re-anchors each after the same paragraph it followed. Anchoring on text rather than
-position survives the body being rewritten around them. A block whose anchor is gone
-moves to the end of the article and is reported rather than dropped.
-
-`pull` writes them as HTML comments so you can see what the file cannot round-trip:
+`pull` writes each one as an HTML comment, which marks its place in the file:
 
 ```markdown
 <!-- substack node not representable in markdown: youtube2 -->
 ```
 
-`audit` counts them and tells you which will be preserved and which cannot be.
+`update` takes the real blocks from the live body and puts each one back where its comment
+stands. Move the comment to move the block. The comment is never published.
+
+Deleting the comment does not delete the block. `update` then puts it after the same paragraph
+it followed. If that paragraph is gone too, the block moves to the end of the article and
+`update` says so. Pass `--no-preserve` to drop the blocks.
+
+A comment names only the kind of block. When you delete one of several comments for the same
+kind, the others count only where the text before them is unchanged.
+
+`audit` counts the blocks and tells you which will be preserved. It fails when a block sits
+inside a quote or a list, and when a comment has no matching block on the live page. A new
+draft from a pulled file does not have the blocks, and `push` warns about that.
+
+A pullquote comes down as a plain quote. Leave its words alone and `update` restores the
+pullquote. Edit the words and the post shows both, so change a pullquote in the editor.
 
 ## Round trip
 

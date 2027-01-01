@@ -218,16 +218,78 @@ def extract_natives(body):
     return natives
 
 
-def splice_natives(doc, natives):
-    """Re-insert preserved nodes after the paragraph they originally followed.
+def _anchor_before(content, index):
+    """The text a block at `index` follows, the same way extract_natives reads it."""
+    for node in reversed(content[:index]):
+        text = node_text(node)
+        if text:
+            return text
+    return ""
+
+
+def match_markers(doc, natives, markers):
+    """Pair the comments `pull` left in a file with the blocks they stand for.
+
+    Returns ({native position: marker position}, {kind: unmatched markers}).
+    A marker names only a kind. When a file still has one marker for each block
+    of that kind, they pair in order, so a block follows its marker wherever the
+    writer moved it. When the counts differ, only a marker that still follows
+    the same text is trusted, because guessing would swap two videos.
+    """
+    content = doc.get("content", [])
+    pairs, unmatched = {}, {}
+    for kind in {marker["kind"] for marker in markers}:
+        blocks = [i for i, (_, _, node) in enumerate(natives) if node.get("type") == kind]
+        slots = [i for i, marker in enumerate(markers)
+                 if marker["kind"] == kind and not marker.get("nested")]
+        if len(blocks) == len(slots):
+            pairs.update(zip(blocks, slots))
+        else:
+            free = list(slots)
+            for block in blocks:
+                key = natives[block][0][:60]
+                slot = next((i for i in free if _anchor_before(
+                    content, markers[i]["index"])[:60] == key), None)
+                if slot is not None:
+                    pairs[block] = slot
+                    free.remove(slot)
+        left = sum(marker["kind"] == kind for marker in markers) \
+            - sum(block in pairs for block in blocks)
+        if left:
+            unmatched[kind] = left
+    return pairs, unmatched
+
+
+def splice_natives(doc, natives, markers=(), marked_only=False):
+    """Re-insert preserved nodes at their marker, or after the text they followed.
 
     Anchoring on text rather than index survives the body being rewritten around
     them. A native whose anchor is gone goes to the end, which shows up in the
-    report rather than disappearing.
+    report rather than disappearing. `marked_only` skips natives without a marker.
     """
     content = list(doc.get("content", []))
-    placed, orphaned = 0, []
-    for anchor, _, node in natives:
+    pairs, _ = match_markers(doc, natives, markers)
+    slots, placed, orphaned, replaced = {}, 0, [], set()
+    for position, (anchor, _, node) in enumerate(natives):
+        if position in pairs:
+            marker = pairs[position]
+            slots.setdefault(markers[marker]["index"], []).append((0, marker, node))
+            placed += 1
+            continue
+        if marked_only:
+            continue
+        placed += 1
+        if node.get("type") == "pullquote":
+            # `pull` wrote its text as a quote, so swap that quote back. Adding
+            # the pullquote beside it would publish the words twice.
+            words = "".join(node_text(node).split())
+            twin = next((i for i, existing in enumerate(content) if i not in replaced
+                         and existing.get("type") == "blockquote"
+                         and "".join(node_text(existing).split()) == words), None)
+            if twin is not None:
+                content[twin] = node
+                replaced.add(twin)
+                continue
         target = None
         if anchor:
             key = anchor[:60]
@@ -241,9 +303,13 @@ def splice_natives(doc, natives):
             else:
                 orphaned.append(node.get("type"))
                 target = len(content)
-        content.insert(target, node)
-        placed += 1
-    return {"type": "doc", "content": content}, placed, orphaned
+        slots.setdefault(target, []).append((1, position, node))
+
+    out = []
+    for index in range(len(content) + 1):
+        out += [node for _, _, node in sorted(slots.get(index, []), key=lambda slot: slot[:2])]
+        out += content[index:index + 1]
+    return {"type": "doc", "content": out}, placed, orphaned
 
 
 def native_census(body):
@@ -267,6 +333,19 @@ def native_census(body):
     return counts
 
 
+def split_census(body):
+    """(preserved, destroyed) counts of editor-only blocks in a live body.
+
+    Only top-level blocks can be lifted out and put back. One inside a quote or a
+    list goes when that quote is rebuilt, even if another of its kind is safe.
+    """
+    preserved = native_census([node for _, _, node in extract_natives(body)])
+    destroyed = {kind: count - preserved.get(kind, 0)
+                 for kind, count in native_census(body).items()
+                 if count > preserved.get(kind, 0)}
+    return preserved, destroyed
+
+
 def image_census(body):
     """Every image src in a body, in document order."""
     found = []
@@ -287,9 +366,9 @@ def image_census(body):
     return found
 
 
-def load_body(draft):
-    """The LIVE body of a post, parsed. Not the draft staging copy."""
-    body = draft.get("body")
+def load_body(draft, field="body"):
+    """The LIVE body of a post, parsed. `draft_body` is the staging copy."""
+    body = draft.get(field)
     if isinstance(body, str):
         try:
             return json.loads(body)

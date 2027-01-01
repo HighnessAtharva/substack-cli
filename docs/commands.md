@@ -1,41 +1,59 @@
-# Command reference
+# Command Reference
 
-Every command takes `--help`. Every command exits `0` on success and `1` on a failure you
-can act on, so they chain safely in a script.
+`push` makes a draft, `audit` checks a file against the live post, and `update` changes the
+live post. Those three do most of the work. Add `--help` to any command to see its flags.
 
-Global flags, valid before any subcommand:
+A command exits with `0` when it works and with `1` when it fails, so you can chain commands
+in a script.
+
+## Only Four Commands Ask for `--yes`
+
+`publish`, `update`, `unpublish` and `cover` stop until you add `--yes`. Six others act the moment
+you press Enter.
+
+| Command | Changes at once |
+|---|---|
+| `note` | Posts a Note that everyone can see. |
+| `note-delete` | Deletes a Note for good. |
+| `schedule` | Sets a release that also emails subscribers, unless you add `--no-email`. |
+| `unschedule` | Cancels a release. |
+| `set --slug` | Moves the address of a live post. The old address stops working. |
+| `delete` | Deletes a draft for good. It refuses a published post. |
+
+`push` also runs at once, and it only writes a draft. Try `note` and `cover` with `--dry-run`
+first.
+
+## Three Flags Work With Every Command
+
+Put these before the command name, as in `substack -v push post.md`.
 
 | Flag | Meaning |
 |---|---|
-| `--version` | Print the version and exit. |
-| `--config PATH` | Use this config file instead of the resolved one. |
-| `-v`, `--verbose` | Log every HTTP call as it happens. |
+| `--version` | Prints the version, then the author. |
+| `--config PATH` | Uses this settings file. |
+| `-v`, `--verbose` | Prints every request to Substack as it happens. |
 
----
-
-## init
+## `init` Saves Your Login
 
 ```bash
 substack init [--url URL] [--token COOKIE] [--hub-token [COOKIE]] [--local]
 ```
 
-Prompts for your publication URL and `connect.sid`, writes them to a config file with
-`0600` permissions, then calls the API to confirm they work and to cache your publication
-id and user id.
+Saves your login. It asks for the address of your publication and the `connect.sid` cookie,
+then checks both with Substack. On Mac and Linux, only your user account can read the file.
 
-`--url` and `--token` skip the prompts, which is how you run this unattended.
-`--hub-token` also asks for the `substack.sid` cookie that scheduling needs. `--local`
-writes `./.substack.json` instead of the per-user config.
+- `--url` and `--token` skip the questions, for a setup with nobody at the keyboard.
+- `--hub-token` also asks for the `substack.sid` cookie, which scheduling needs.
+- `--local` saves to `./.substack.json`, for one project only.
 
-## agent
+## `agent` Writes the Rules for Your AI Agent
 
 ```bash
 substack agent [install|print] [--target claude|cursor|agents|codex] [--dir PATH] [--global] [--force]
 ```
 
-Writes this tool's operating instructions into the file your coding agent already reads,
-so it can publish on your behalf. The target is detected from what your project has, and
-you can name one explicitly.
+Writes the rules file that your coding agent reads. Without `--target`, the tool picks the
+agent that your project already uses.
 
 | Target | File |
 |---|---|
@@ -43,125 +61,125 @@ you can name one explicitly.
 | `cursor` | `.cursor/rules/substack-cli.mdc` |
 | `agents`, `codex` | `AGENTS.md` |
 
-`AGENTS.md` gets a delimited block appended, so rules you already keep there survive, and
-running the command again replaces that block instead of stacking a second copy. A skill
-file that already exists and differs is left alone until you pass `--force`.
+Your own rules in `AGENTS.md` stay, because the tool adds a marked block and replaces only
+that block next time. An edited skill file also stays until you pass `--force`.
 
-`--global` installs into your home directory so every project picks it up, which works for
-`claude` and `cursor` only. `print` writes nothing and dumps the instructions to stdout.
+`--global` installs for every project, with `claude` and `cursor` only. `print` shows the rules
+and writes nothing. The [agent guide](agents.md) has the details.
 
-Full guide: [agents.md](agents.md).
-
-## doctor
+## `doctor` Checks Your Setup
 
 ```bash
 substack doctor
 ```
 
-Prints which config file is in use, which publication you are pointed at, your ids, your
-draft and published counts, your saved post templates, whether scheduling is available,
-and whether Pillow is installed. Run this first whenever something behaves oddly.
+Shows which settings file is in use, which publication it points at, and whether each cookie
+works. It also counts your posts and checks for Pillow, which draws tables. Run it first when
+something goes wrong.
 
-## list
+## `list` Shows Drafts or Live Posts
 
 ```bash
 substack list [--published] [--limit N] [--json]
 ```
 
-Drafts by default, newest first. `--published` lists live posts instead. `--limit`
-defaults to 25 and pages transparently past Substack's hard cap of 50 per request.
+Lists drafts, newest first. `--published` lists live posts. You get 25 unless you set
+`--limit`, which can go past Substack's own limit of 50 a page.
 
-## get
+## `get` Shows One Post
 
 ```bash
 substack get <id|slug> [--json]
 ```
 
-A summary by default: id, titles, slug, publication state, date, audience, word count,
-and any pending scheduled release. `--json` prints the entire API record, which is how
-you go looking for a field this tool does not expose.
+Shows the title, slug, state, date, audience and word count of one post, plus any planned
+release. `--json` prints everything Substack stores about the post.
 
-## templates
+## `templates` Lists Your Saved Templates
 
 ```bash
 substack templates
 ```
 
-Lists the saved post templates on your account, with their ids. Create templates in the
-Substack editor (new post, then the `...` menu, then save as template).
+Lists your saved post templates with their ids. Make a template in the Substack editor: start a
+new post, open the `...` menu, and save it as a template.
 
-## render
+## `render` Tests a File Offline
 
 ```bash
 substack render <file> [-o out.json]
 ```
 
-Converts markdown to ProseMirror JSON and stops. No network, no credentials, nothing sent
-anywhere. Use it to see exactly what a push would produce, or to test your markdown
-against the converter in CI.
+Converts a file on your computer. It needs neither a login nor a network, so it is the safe way
+to test. The result is JSON, the format that Substack stores.
 
-## push
+Warnings go to stderr, so the JSON stays valid. They name missing images, HTML, tables that
+failed, and [Markdown that shows as typed](markdown.md#not-supported). A warning does not
+change the exit code.
+
+## `push` Makes or Updates a Draft
 
 ```bash
 substack push <file> [--template NAME] [--no-template] [--no-images]
 ```
 
-Creates a draft from a markdown file, or updates the draft the file already points at.
+Makes a draft from a file. When the file already has an `id`, it updates that draft.
 
-The flow, in order:
+1. It stops if the file has no valid `slug`.
+2. It converts the text, uploads each local image and draws each table as a picture.
+3. It uploads the cover and adds your saved template, if you use one.
+4. It saves the draft and writes the draft's `id` into your file.
+5. It reads the slug back and corrects it if Substack changed it.
 
-1. Read the frontmatter and refuse immediately if there is no valid `slug`.
-2. Convert the body, uploading every local image and rendering every table to a PNG.
-3. Upload the cover named in frontmatter.
-4. Wrap the result in a saved post template, if one is configured or named.
-5. `PUT` when the file has an `id`, `POST` when it does not.
-6. Write the new id back into the file's frontmatter.
-7. Read the live slug back and force it if Substack changed or dropped it.
+**`push` never changes a live post.** Substack keeps two copies of a published post, one for
+readers and one for the editor. `push` writes the editor's copy, so readers see the old page. Use
+`update` to change what they see.
 
-**`push` cannot change a live post.** A published post has two copies: the live
-`title`/`body` readers see and the `draft_*` staging copy. `push` writes staging only, so
-the public page does not move. Use `update` for that.
+A pulled file can hold `<!-- substack node ... -->` lines. `push` finds those blocks on Substack
+and puts them back. It warns about each block it cannot find.
 
-## update
+## `update` Rewrites a Live Post
 
 ```bash
 substack update <file> --yes [--template NAME] [--no-template] [--no-images] [--no-preserve]
 ```
 
-Rewrites an already published post and makes the change public. It writes staging, then
-re-publishes with `send: false`, which copies staging over live while leaving `post_date`
-and `email_sent_at` alone. No email goes out and the post does not jump to the top of
-your feed. The URL does not change.
+Rebuilds a live post from your file. No email goes out, and the address and date stay the same.
+Run [`audit`](#audit-finds-losses-before-an-update) first, because Substack has no undo.
 
-Without `--yes` it prints what it would do and exits 1. That dry run lists every
-editor-only block it will preserve and every one it cannot.
+Without `--yes`, the command lists what it would keep and what it would destroy, then stops.
 
-Blocks markdown cannot express (uploaded video, YouTube and Twitter embeds, callouts,
-pullquotes) are lifted out of the live body and re-anchored after the same paragraph they
-followed. `--no-preserve` drops them instead.
+Videos, embeds, callouts and pull quotes have no Markdown form, so `update` copies them from the
+live post. Each block goes where its `<!-- substack node ... -->` line stands in your file. With no
+such line, it follows the same paragraph as before. `--no-preserve` drops these blocks.
 
-Run [`audit`](#audit) before this. Always.
+An image that is only on the live page gets no such help. `update` deletes it, and `audit` tells
+you before that happens.
 
-## audit
+## `audit` Finds Losses Before an Update
 
 ```bash
 substack audit <file> [--json] [--template NAME] [--no-template]
 ```
 
-Compares the live post against what your file would produce, and exits 1 when an update
-would lose something.
+Compares your file with the live post, and exits with `1` when an update would lose something.
+Use it as a gate:
 
-It checks three things. Editor-only blocks are listed as preserved or as destroyed.
-Images are counted on both sides, with template banners and the cover excluded, because
-Substack renames every upload to a CDN uuid and filenames tell you nothing. Node-type
-counts are compared to catch formatting applied in the editor, which no text diff can
-see.
+```bash
+substack audit post.md && substack update post.md --yes
+```
 
-A structure difference is reported and does not gate. It usually means your copy was
-legitimately edited.
+| It checks | It fails when |
+|---|---|
+| Videos, embeds and other editor blocks | The update cannot keep one. |
+| The number of images | The live post has more than your file. Template pictures and the cover do not count. |
+| `<!-- substack node ... -->` lines | A line has no matching block on the live page. |
+| The conversion | An image is missing, or a line of HTML would be dropped. |
 
-`--json` prints the same result as a machine-readable object, which is what an agent or a
-script should read:
+It also compares the number of headings, quotes, lists and captions. A difference there is only
+a warning, because you may have edited the text on purpose. The audit does not compare words.
+
+`--json` gives a script the same answer. Read the `clean` field, which matches the exit code.
 
 ```json
 {
@@ -172,150 +190,136 @@ script should read:
   "preserved": {"twitter2": 3, "youtube2": 1},
   "destroyed": {},
   "structure_shortfall": {},
-  "warnings": []
+  "unmatched_markers": {},
+  "warnings": [],
+  "notices": []
 }
 ```
 
-`clean` is the field to gate on. The exit code matches it, so `substack audit post.md &&
-substack update post.md --yes` is a safe chain either way.
+`notices` lists text that will read wrong, such as `~~` marks. A notice does not fail the audit.
 
-## cover
+## `cover` Swaps the Main Picture
 
 ```bash
 substack cover <id|slug> --image PATH_OR_URL --yes [--dry-run] [--insert-hero] [--banner SUBSTRING]
 ```
 
-Replaces a post's hero image without touching a word of its body. Use this when the only
-thing changing is the picture, and for posts that have no local markdown file at all.
+Swaps the main picture of a post and leaves the words alone. It works on posts that have no
+Markdown file.
 
-Two things change. `cover_image`, which is the thumbnail Substack serves to the feed, the
-archive, and social embeds, and the single image node in the body that holds the hero.
+It changes the thumbnail, and the main picture at the top of the post when it finds one. A
+picture that sits after text belongs to the article, so the command leaves it alone and changes
+only the thumbnail.
 
-Finding that node is the careful part. An image whose src already equals `cover_image` is
-unambiguous. Otherwise an image sitting above all text is the hero slot. A picture that
-sits below body text is real article content, and the command refuses to touch it and
-updates `cover_image` alone. `--insert-hero` adds the cover as a new first node in that
-case, and `--banner` skips a template brand strip that would otherwise look like the hero.
+- `--dry-run` names the picture it would replace, then stops.
+- `--insert-hero` adds the new picture at the top when the post has none there.
+- `--banner` skips a template banner that looks like the main picture.
 
-Before writing anything it fingerprints the document and asserts that exactly one node
-changed and no structure moved. A failure aborts with nothing sent.
-
-`--dry-run` names the node it would patch and stops.
-
-## pull
+## `pull` Saves Live Posts as Markdown
 
 ```bash
 substack pull <id|slug>... [-o DIR] [--force] [--no-images] [--skip-leading-images N]
 substack pull --published [-o DIR] [--limit N]
 ```
 
-Downloads live posts as markdown. Each post becomes `<slug>.md` with frontmatter already
-filled in, and its images are downloaded into `<slug>/` beside it so the file is
-self-contained and can be pushed straight back.
+Saves live posts as Markdown. Each post becomes `<slug>.md`, with its images in a `<slug>/`
+folder beside it. You can edit the file and send it back.
 
-Anything markdown cannot express is written as an HTML comment, so the loss is visible in
-the file rather than silent.
+A video or an embed becomes a `<!-- substack node ... -->` line. Keep that line, because `update`
+and `push` use it to put the block back. Readers never see it.
 
-Existing files are never overwritten without `--force`. `--skip-leading-images N` drops N
-images from the top, which is how you strip a template banner and hero cover that your
-push would add back anyway.
+- `--force` replaces files you already have. Without it, they stay as they are.
+- `--skip-leading-images N` leaves out the first N pictures, such as a template banner that a push
+  would add again.
 
-## publish
+## `publish` Sends a Draft to Readers Now
 
 ```bash
 substack publish <id|slug> --yes [--no-email]
 ```
 
-Publishes immediately. The API ignores future dates, so this is now, not later. Use
-`schedule` for later.
+Puts a draft on the web now and emails your subscribers. `--no-email` puts it on the web only.
+For a later time, use `schedule`.
 
-`--no-email` puts the post on the web without emailing subscribers, which is what you
-want for an evergreen page or a fix you do not want landing in inboxes.
-
-## unpublish
+## `unpublish` Takes a Live Post Down
 
 ```bash
 substack unpublish <id|slug> --yes
 ```
 
-Returns a live post to draft state. The content survives, so this is recoverable, but the
-public URL starts returning 404 immediately and the post leaves your feed and archive.
+Turns a live post back into a draft. The text stays safe. The address stops working at once, and
+the post leaves your archive.
 
-## schedule
+## `schedule` Publishes at a Set Time
 
 ```bash
 substack schedule <id|slug> --at "2027-01-09 09:00" [--no-email] [--audience everyone|only_paid|only_founding]
 ```
 
-Sets a real server-side scheduled release, the same one the web editor sets. It fires
-whether or not your machine is on.
+Publishes a draft at a set time. Substack holds the schedule, so your computer can be off. It
+emails subscribers unless you add `--no-email`, and it does not ask first.
 
-`--at` takes `2027-01-09 09:00` in your local time, `2027-01-09` for 9am local, or a full
-RFC3339 timestamp. The tool converts to UTC and prints what it sent.
+`--at` takes your local time, such as `2027-01-09 09:00`. A date alone means 9:00 in the morning. The
+command prints the UTC time that it sent. It needs the
+[second cookie](authentication.md), `substack.sid`.
 
-Needs the `substack.sid` cookie. See [authentication.md](authentication.md).
-
-## unschedule
+## `unschedule` Cancels a Release
 
 ```bash
 substack unschedule <id|slug>
 ```
 
-Cancels a pending release and prints the time it was set for.
+Cancels a planned release at once and prints the time it was set for.
 
-## set
+## `set` Changes a Title or Address
 
 ```bash
 substack set <id|slug> [--title T] [--subtitle S] [--slug new-slug]
 ```
 
-Changes metadata without touching the body. Changing the slug of a live post moves the
-public URL immediately, and the old URL 404s with no redirect.
+Changes a title, subtitle or slug and leaves the text alone.
 
-## delete
+A new slug moves a live post at once. The old address then fails, and Substack adds no redirect.
+A new title or subtitle on a live post waits in the editor's copy until the next `update`.
+
+## `delete` Removes a Draft for Good
 
 ```bash
 substack delete <id|slug>
 ```
 
-Deletes a draft. It refuses published posts by design and tells you to `unpublish` first.
-Deletion is per-id and there is no undo.
+Deletes a draft at once, with no undo. It refuses a published post, so run `unpublish` first when
+you mean it.
 
-## note
+## `note` Posts a Note at Once
 
 ```bash
 substack note "text"
 substack note --file note.md [--image path-or-url] [--dry-run]
 ```
 
-Posts a Substack Note. Notes publish immediately and Substack has no scheduling API for
-them, so any tool claiming otherwise is running a local queue.
+Posts a Note at once. `--dry-run` prints the text and stops.
 
-`--image` is repeatable and accepts a local path or a public URL. Notes take images only.
-The attachment endpoint returns null rather than an error for video, so the tool refuses
-loudly instead of posting an empty note.
+Repeat `--image` to add several pictures. Notes from this tool cannot hold a video, and the
+command stops if you try.
 
-`--dry-run` prints the exact paragraphs it would send and stops.
+The tool cannot schedule a Note. Substack's own web and phone apps
+[can](https://on.substack.com/p/new-on-substack-post-templates-notes), so use those.
 
-To get a Note out at a specific time, schedule the command rather than the Note. A
-one-off Claude Code scheduled task, a `cron` entry, `at`, or Windows Task Scheduler all
-work, and all of them need the machine awake at that moment.
-
-## note-delete
+## `note-delete` Removes a Note
 
 ```bash
 substack note-delete <id>
 ```
 
-Deletes one of your Notes. It checks the note exists first, because deleting an
-already-deleted note returns 403, which would otherwise look like an expired cookie.
+Deletes one of your Notes at once. It first checks that the Note exists, so you get a clear
+message when it is already gone.
 
-## sitemap
+## `sitemap` Lists Every Live Post
 
 ```bash
 substack sitemap [-o sitemap.md] [--json]
 ```
 
-Merges your RSS feed with `sitemap.xml` and writes a table of every live post with its
-URL. The feed carries real titles, the sitemap carries everything too old for the feed.
-Useful as a link index, and as a cheap check that a publish actually landed.
+Writes a table of every live post with its title and address. Use it as a link list, or to check
+that a post went live.
